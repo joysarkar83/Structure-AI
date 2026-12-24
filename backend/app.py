@@ -17,6 +17,7 @@ from config import (
     DEFAULT_PIXEL_TO_METER,
     MAX_IMAGE_EDGE,
     MAX_UPLOAD_BYTES,
+    PROJECT_ROOT,
     RUNS_DIR,
 )
 from pipeline.runner import (
@@ -121,7 +122,7 @@ def _execute_run_background(
         })
 
 
-@app.get("/")
+@app.get("/api")
 def home():
     return {
         "message": "Autonomous Structural Intelligence System v2.0",
@@ -212,3 +213,8 @@ async def upload(
             "status_url": f"/status/{run_id}",
         },
     )
+
+
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+if FRONTEND_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

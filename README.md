@@ -1,3 +1,13 @@
+---
+title: Autonomous Structural AI
+emoji: 🏗️
+colorFrom: yellow
+colorTo: red
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Autonomous Structural AI (StructureAI v2.0)
 
 Autonomous Structural AI is an end-to-end floor-plan intelligence system that transforms a 2D architectural image into structural diagnostics, a 3D building model, and an engineering specification sheet.
@@ -98,6 +108,15 @@ python run.py
 ```bash
 pytest -v
 ```
+
+### 5. Production Deployment (Docker + Nginx)
+1. Copy `.env.example` to `.env` (set `CUBICASA_AUTO_DOWNLOAD=1` to auto-download PlanFormer weights on first run).
+2. Build and start both containers:
+   ```bash
+   docker compose up -d --build
+   ```
+   - Nginx serves `frontend/` on port `80` and proxies `/upload`, `/status`, `/runs`, `/health`, and `/docs` to `backend:8000` (`--workers 1`).
+   - To build without PyTorch/PlanFormer (lightweight OpenCV-only image), set `INSTALL_PLANFORMER: "0"` in `docker-compose.yml`.
 
 ## API Overview
 

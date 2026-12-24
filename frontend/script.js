@@ -1,6 +1,8 @@
 // ── State ──────────────────────────────────────────────────
 let analysisData = null;
-const API_BASE = window.API_BASE || "http://127.0.0.1:8000";
+const API_BASE = window.API_BASE !== undefined
+    ? window.API_BASE
+    : ((window.location.port === "5500" || window.location.port === "5501") ? "http://127.0.0.1:8000" : "");
 
 const STEPS = [
     "Image Parsing", "Wall Detection", "Room Detection",
