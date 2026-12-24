@@ -1163,7 +1163,14 @@ function showToast(msg, type = "info") {
 }
 function downloadJSON() {
     if (!analysisData) return showToast("No data to export.", "error");
-    const blob = new Blob([JSON.stringify(analysisData, null, 2)], { type: "application/json" });
+    const payload = {
+        ...analysisData,
+        generated_with: {
+            label: "Build with Structure-AI",
+            url: "https://structure-ai-pz70.onrender.com/",
+        },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = `structural-report-${Date.now()}.json`; a.click();
     showToast("Report downloaded.", "success");
@@ -1315,6 +1322,27 @@ function exportPDF() {
         recs.slice(0, 8).forEach(r => {
             addWrapped(`${r.primary_material} (${(r.wall_type || "").replace("_", " ")}) — Score ${r.structural_score}/100: ${r.reason}`);
         });
+    }
+
+    // Add clickable footer link on every exported PDF page
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        doc.setDrawColor(214, 207, 192);
+        doc.setLineWidth(0.3);
+        doc.line(margin, pageH - 12, pageW - margin, pageH - 12);
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(194, 65, 12);
+        const label = "Build with Structure-AI";
+        doc.textWithLink(label, margin, pageH - 7, {
+            url: "https://structure-ai-pz70.onrender.com/",
+        });
+
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(87, 83, 78);
+        doc.text(`Page ${p} / ${totalPages}`, pageW - margin, pageH - 7, { align: "right" });
     }
 
     doc.save(`structural-report-${Date.now()}.pdf`);

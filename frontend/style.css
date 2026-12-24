@@ -192,6 +192,26 @@ nav {
     letter-spacing: 0.06em;
 }
 
+.nav-link {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--paper-white);
+    border: 1px solid var(--ink);
+    padding: 3px 10px;
+    border-radius: var(--radius-sm);
+    letter-spacing: 0.06em;
+    text-decoration: none;
+    transition: all var(--transition);
+}
+
+.nav-link:hover {
+    background: var(--highlight);
+    transform: translate(-1px, -1px);
+    box-shadow: var(--shadow-offset);
+}
+
 /* ── Main Drawing Sheet ─────────────────────────────────── */
 .main {
     flex: 1;
