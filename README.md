@@ -8,9 +8,9 @@ app_port: 7860
 pinned: false
 ---
 
-# Autonomous Structural AI (StructureAI v2.0)
+# Structure AI (v2.0)
 
-Autonomous Structural AI is an end-to-end floor-plan intelligence system that transforms a 2D architectural image into structural diagnostics, a 3D building model, and an engineering specification sheet.
+Structure AI is an end-to-end floor-plan intelligence system that transforms a 2D architectural image into structural diagnostics, a 3D building model, and an engineering specification sheet.
 
 It combines a **Hybrid AI + OpenCV pipeline** (optional CubiCasa5k segmentation + optional Gemini Vision semantic/scale extraction, with an enhanced thick-wall OpenCV fallback), structural heuristics, INR cost estimation, and an Engineering Blueprint frontend.
 

@@ -1,4 +1,4 @@
-"""Single-step launcher for StructureAI backend (port 8000) and frontend (port 5500)."""
+"""Single-step launcher for Structure AI backend (port 8000) and frontend (port 5500)."""
 
 import subprocess
 import sys
@@ -16,7 +16,7 @@ def main():
     ]
     frontend_cmd = [sys.executable, str(ROOT / "serve_frontend.py"), "5500"]
 
-    print("Starting StructureAI v2.0...")
+    print("Starting Structure AI v2.0...")
     print("  Backend : http://127.0.0.1:8000")
     print("  Frontend: http://127.0.0.1:5500")
 
@@ -29,7 +29,7 @@ def main():
                 break
             time.sleep(0.5)
     except KeyboardInterrupt:
-        print("\nShutting down StructureAI...")
+        print("\nShutting down Structure AI...")
     finally:
         for proc in (p_back, p_front):
             if proc.poll() is None:

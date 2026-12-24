@@ -29,7 +29,7 @@ from pipeline.runner import (
 RUNS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
-    title="Autonomous Structural Intelligence System",
+    title="Structure AI",
     description="AI-powered floor plan analysis -> 3D model + engineering report",
     version="2.0.0",
 )
@@ -125,7 +125,7 @@ def _execute_run_background(
 @app.get("/api")
 def home():
     return {
-        "message": "Autonomous Structural Intelligence System v2.0",
+        "message": "Structure AI v2.0",
         "status": "running",
         "endpoints": ["/upload", "/status/{run_id}", "/runs/{run_id}/model.json", "/health", "/docs"],
     }

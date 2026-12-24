@@ -1212,7 +1212,7 @@ function exportPDF() {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(16);
     doc.setTextColor(28, 25, 23);
-    doc.text("STRUCTURE.AI — STRUCTURAL REPORT", margin, y);
+    doc.text("Structure AI — Structural Report", margin, y);
     y += 5;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
