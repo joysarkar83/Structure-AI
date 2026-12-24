@@ -1,7 +1,7 @@
 import json
 import math
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 
 import cv2
 import numpy as np
@@ -415,8 +415,7 @@ def save_intermediate_artifacts(
     raw_lines_img = original.copy()
     _put_title(raw_lines_img, "04_lines_raw")
     if lines_raw is not None:
-        for ln in lines_raw:
-            x1, y1, x2, y2 = ln[0]
+        for x1, y1, x2, y2 in np.reshape(lines_raw, (-1, 4)):
             cv2.line(raw_lines_img, (int(x1), int(y1)), (int(x2), int(y2)), (0, 180, 255), 1, cv2.LINE_AA)
     _add_legend(raw_lines_img, [
         ("Orange: raw Hough lines", (0, 180, 255)),
@@ -593,7 +592,7 @@ def save_intermediate_artifacts(
     cv2.imwrite(os.path.join(out_dir, "19_wireframe_overview.png"), wireframe_img)
 
     info = {
-        "generated_at": datetime.utcnow().isoformat() + "Z",
+        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "artifacts_dir": out_dir,
         "counts": {
             "walls": len(walls or []),

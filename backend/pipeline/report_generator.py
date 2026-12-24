@@ -1,4 +1,5 @@
 from datetime import datetime
+from config import DEFAULT_PIXEL_TO_METER
 
 
 SEVERITY_EMOJI = {
@@ -31,7 +32,7 @@ def compute_structural_grade(warnings, walls, rooms):
     return score, grade
 
 
-def generate_report(walls, rooms, load_bearing, recommendations, cost_estimation, warnings):
+def generate_report(walls, rooms, load_bearing, recommendations, cost_estimation, warnings, pixel_to_meter=DEFAULT_PIXEL_TO_METER):
     """
     Comprehensive structural engineering report with:
     - Executive summary
@@ -48,7 +49,7 @@ def generate_report(walls, rooms, load_bearing, recommendations, cost_estimation
     # Wall statistics
     lb_count = len(load_bearing)
     pt_count = len(walls) - lb_count
-    total_wall_len_m = sum(w["length"] * 0.025 for w in walls)
+    total_wall_len_m = sum(w["length"] * pixel_to_meter for w in walls)
     avg_score = (
         sum(w.get("structural_score", 50) for w in walls) / len(walls)
         if walls else 0

@@ -1,19 +1,13 @@
-COST_TABLE = {
-    "RCC":              {"material": 2800, "labor": 1200, "unit": "sqm"},
-    "AAC Block":        {"material": 750,  "labor": 350,  "unit": "sqm"},
-    "Fly Ash Brick":    {"material": 850,  "labor": 400,  "unit": "sqm"},
-    "Steel Frame":      {"material": 3500, "labor": 1800, "unit": "sqm"},
-    "Precast Concrete": {"material": 2200, "labor": 800,  "unit": "sqm"},
-    "Red Brick":        {"material": 950,  "labor": 450,  "unit": "sqm"},
-}
-
-WALL_HEIGHT_M = 3.0    # standard floor height
-PIXEL_TO_METER = 0.025
-CONTINGENCY_FACTOR = 1.12   # 12% contingency
-GST_RATE = 0.18
+from config import (
+    COST_TABLE,
+    WALL_HEIGHT_M,
+    DEFAULT_PIXEL_TO_METER,
+    CONTINGENCY_FACTOR,
+    GST_RATE,
+)
 
 
-def estimate_cost(walls, recommendations):
+def estimate_cost(walls, recommendations, pixel_to_meter=DEFAULT_PIXEL_TO_METER):
     """
     Enhanced cost estimation:
     - Per-wall material + labor cost
@@ -34,7 +28,7 @@ def estimate_cost(walls, recommendations):
         start = rec.get("start", [0, 0])
         end = rec.get("end", [0, 0])
         length_px = ((end[0]-start[0])**2 + (end[1]-start[1])**2) ** 0.5
-        length_m = max(length_px * PIXEL_TO_METER, 0.5)
+        length_m = max(length_px * pixel_to_meter, 0.5)
 
         wall_area_sqm = length_m * WALL_HEIGHT_M
 

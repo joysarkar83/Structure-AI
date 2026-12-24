@@ -1,19 +1,19 @@
 import math
+from config import DEFAULT_PIXEL_TO_METER, SPAN_THRESHOLDS_M
 
 
-PIXEL_TO_METER = 0.025  # rough: 1px ~ 2.5cm at typical scan resolution
-
-
-def detect_large_spans(rooms):
+def detect_large_spans(rooms, pixel_to_meter=DEFAULT_PIXEL_TO_METER):
     """Standalone large span detector for backward compatibility."""
     warnings = []
+    high_t = SPAN_THRESHOLDS_M["high"]
+    crit_t = SPAN_THRESHOLDS_M["critical"]
     for room in rooms:
-        w_m = room["width"] * PIXEL_TO_METER
-        h_m = room["height"] * PIXEL_TO_METER
-        if w_m > 6.0 or h_m > 6.0:
+        w_m = room["width"] * pixel_to_meter
+        h_m = room["height"] * pixel_to_meter
+        if w_m > high_t or h_m > high_t:
             warnings.append({
                 "type": "large_span",
-                "severity": "high" if max(w_m, h_m) > 9 else "medium",
+                "severity": "high" if max(w_m, h_m) > crit_t else "medium",
                 "room": room.get("label", "Room"),
                 "span_m": round(max(w_m, h_m), 1),
                 "message": f"Large span of ~{max(w_m, h_m):.1f}m in {room.get('label','Room')}. Use RCC beam or steel joist."
@@ -21,7 +21,7 @@ def detect_large_spans(rooms):
     return warnings
 
 
-def structural_warnings(walls, rooms):
+def structural_warnings(walls, rooms, pixel_to_meter=DEFAULT_PIXEL_TO_METER):
     """
     Comprehensive structural warning system with:
     - Large span rooms
@@ -31,15 +31,18 @@ def structural_warnings(walls, rooms):
     - Severity levels: low / medium / high / critical
     """
     warnings = []
+    med_t = SPAN_THRESHOLDS_M["medium"]
+    high_t = SPAN_THRESHOLDS_M["high"]
+    crit_t = SPAN_THRESHOLDS_M["critical"]
 
     # === ROOM WARNINGS ===
     for room in rooms:
-        w_m = room["width"] * PIXEL_TO_METER
-        h_m = room["height"] * PIXEL_TO_METER
+        w_m = room["width"] * pixel_to_meter
+        h_m = room["height"] * pixel_to_meter
         span = max(w_m, h_m)
         label = room.get("label", "Room")
 
-        if span > 9.0:
+        if span > crit_t:
             warnings.append({
                 "type": "large_span",
                 "severity": "critical",
@@ -47,7 +50,7 @@ def structural_warnings(walls, rooms):
                 "message": f"CRITICAL: {label} span ~{span:.1f}m exceeds safe limit. Steel frame or transfer beam required.",
                 "recommendation": "Use steel I-beam or post-tensioned concrete slab."
             })
-        elif span > 6.0:
+        elif span > high_t:
             warnings.append({
                 "type": "large_span",
                 "severity": "high",
@@ -55,7 +58,7 @@ def structural_warnings(walls, rooms):
                 "message": f"Large span ~{span:.1f}m in {label}. Intermediate beam support recommended.",
                 "recommendation": "Add intermediate RCC beam or increase slab thickness."
             })
-        elif span > 4.5:
+        elif span > med_t:
             warnings.append({
                 "type": "large_span",
                 "severity": "medium",
@@ -82,11 +85,11 @@ def structural_warnings(walls, rooms):
         x1, y1 = wall["start"]
         x2, y2 = wall["end"]
         length = wall["length"]
-        length_m = length * PIXEL_TO_METER
+        length_m = length * pixel_to_meter
 
         # Long unsupported wall
-        if length_m > 6.0:
-            sev = "critical" if length_m > 9.0 else "high"
+        if length_m > high_t:
+            sev = "critical" if length_m > crit_t else "high"
             warnings.append({
                 "type": "long_wall",
                 "severity": sev,

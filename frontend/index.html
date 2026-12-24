@@ -3,154 +3,309 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>StructureAI — Autonomous Structural Intelligence</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>StructureAI — Engineering Specification Sheet v2.0</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
 
+    <!-- Top Margin Ruler -->
+    <div class="top-ruler" aria-hidden="true">
+      <span>000</span><span>080</span><span>160</span><span>240</span><span>320</span>
+      <span>400</span><span>480</span><span>560</span><span>640</span><span>720</span>
+      <span>800</span><span>880</span><span>960</span><span>1040</span><span>1120</span>
+      <span>1200</span><span>1280</span><span>1360</span><span>1440px</span>
+    </div>
+
     <nav>
       <div class="logo">
-        <div class="logo-mark">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <rect x="1" y="9" width="6" height="8" rx="1" fill="white" opacity="0.9"/>
-            <rect x="9" y="5" width="8" height="12" rx="1" fill="white"/>
-            <rect x="3" y="1" width="5" height="7" rx="1" fill="white" opacity="0.6"/>
+        <div class="logo-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#1C1917" stroke-width="1.5">
+            <rect x="1.5" y="9.5" width="5.5" height="7" />
+            <rect x="9" y="5" width="7.5" height="11.5" />
+            <rect x="3" y="1.5" width="4.5" height="6" />
           </svg>
         </div>
         <div>
-          <div class="logo-text">StructureAI</div>
-          <div class="logo-sub">Structural Intelligence System</div>
+          <div class="logo-text">STRUCTURE.AI</div>
+          <div class="logo-sub">AUTONOMOUS STRUCTURAL INTELLIGENCE // DRAWING BOARD</div>
         </div>
       </div>
       <div class="nav-right">
-        <div class="status-dot"></div>
-        <span class="status-label">System Ready</span>
-        <span class="nav-version">v2.0</span>
+        <div class="spec-badge">
+          <span class="status-dot"></span>
+          <span class="status-label">SYS.READY</span>
+        </div>
+        <span class="nav-version">SPEC v2.0</span>
       </div>
     </nav>
 
-    <div class="main">
-
-      <!-- Upload -->
-      <div class="upload-zone" id="upload-zone">
-        <input type="file" id="file-input" accept=".png,.jpg,.jpeg,.bmp" />
-        <img id="preview-img" class="upload-preview" />
-        <div id="upload-prompt">
-          <div class="upload-icon-wrap">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a9b6d3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="16 16 12 12 8 16"></polyline>
-              <line x1="12" y1="12" x2="12" y2="21"></line>
-              <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
-            </svg>
-          </div>
-          <div class="upload-title">Drop your floor plan here</div>
-          <div class="upload-sub">Supports PNG, JPG, BMP — architectural floor plan images</div>
-        </div>
+    <div class="sheet-wrapper">
+      <!-- Left Margin Ruler -->
+      <div class="side-ruler" aria-hidden="true">
+        <span>00</span><span>100</span><span>200</span><span>300</span><span>400</span>
+        <span>500</span><span>600</span><span>700</span><span>800</span><span>900</span>
       </div>
 
-      <button class="btn-primary" id="analyze-btn" onclick="analyze()" disabled>
-        <span id="btn-text">Select a floor plan to begin</span>
-        <div class="spinner" id="spinner" style="display:none"></div>
-      </button>
+      <main class="main">
 
-      <!-- Progress -->
-      <div id="progress-section">
-        <div class="progress-card">
-          <div class="progress-header">
-            <span class="progress-label" id="progress-label">Initializing pipeline...</span>
-            <span class="progress-pct" id="progress-pct">0%</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progress-fill" style="width:0%"></div>
-          </div>
-          <div class="steps" id="steps"></div>
+        <!-- Section 01: Input Specification -->
+        <div class="section-header-rule">
+          <span class="section-bracket">&#9484;</span>
+          <span class="section-label">01 // INPUT SPECIFICATION</span>
+          <span class="section-rule"></span>
+          <span class="dim-callout dim-structural">&larr; 100% SHEET WIDTH &rarr;</span>
         </div>
-      </div>
 
-      <!-- Results -->
-      <div id="results">
+        <div class="annotated-block">
+          <span class="reg-mark reg-tl">+</span>
+          <span class="reg-mark reg-tr">+</span>
+          <span class="reg-mark reg-bl">+</span>
+          <span class="reg-mark reg-br">+</span>
 
-        <div id="grade-card" class="grade-card"></div>
-
-        <div class="metrics-grid" id="metrics-grid"></div>
-
-        <!-- 3D Viewer -->
-        <div class="viewer-section">
-          <div class="section-header">
-            <span class="section-title">3D Building Model</span>
-            <span class="section-hint">Drag to rotate &nbsp;&middot;&nbsp; Scroll to zoom &nbsp;&middot;&nbsp; Right-drag to pan</span>
-          </div>
-          <div id="viewer-container">
-            <div id="viewer"></div>
-            <div class="viewer-overlay-top">
-              <div class="viewer-legend">
-                <div class="legend-row"><div class="legend-swatch" style="background:#F9735B"></div>Load Bearing</div>
-                <div class="legend-row"><div class="legend-swatch" style="background:#4FD1C5"></div>Partition</div>
-                <div class="legend-row"><div class="legend-swatch" style="background:#A9B6D3"></div>Door Opening</div>
-                <div class="legend-row"><div class="legend-swatch" style="background:#1B2740"></div>Floor Slab</div>
-              </div>
-              <div class="viewer-hint-box">
-                Drag to rotate<br>
-                Scroll to zoom<br>
-                Right-drag to pan
-              </div>
+          <!-- Upload -->
+          <div class="upload-zone" id="upload-zone">
+            <input type="file" id="file-input" accept=".png,.jpg,.jpeg,.bmp,.tiff" />
+            <div class="preview-wrap" id="preview-wrap" style="display:none">
+              <img id="preview-img" class="upload-preview" alt="Floor plan input preview" />
+              <canvas id="calib-canvas" class="calib-canvas"></canvas>
             </div>
-            <div class="layer-bar" id="layer-bar"></div>
-            <div class="view-btns">
-              <button class="view-btn" onclick="setTopView()">Top</button>
-              <button class="view-btn" onclick="setIsoView()">Iso</button>
-              <button class="view-btn" onclick="setFrontView()">Front</button>
-              <button class="view-btn" onclick="resetView()">Reset</button>
+            <div id="upload-prompt">
+              <div class="upload-icon-wrap">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1917" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter">
+                  <polyline points="16 15 12 11 8 15"></polyline>
+                  <line x1="12" y1="11" x2="12" y2="21"></line>
+                  <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"></path>
+                </svg>
+              </div>
+              <div class="upload-title">DROP ARCHITECTURAL FLOOR PLAN SHEET</div>
+              <div class="upload-sub">Accepted formats: PNG, JPG, BMP, TIFF &mdash; Max 15 MB &mdash; 2D orthographic plan</div>
+              <div class="callout-bubble">AUTO-RESIZE CAP: 2500PX // STROKE: 1.5PX DASHED</div>
             </div>
           </div>
+
+          <!-- Scale Calibration & Pipeline Options -->
+          <div class="calibration-bar">
+            <div class="calib-group">
+              <label class="calib-label" for="scale-preset">SCALE PRESET</label>
+              <select id="scale-preset" class="calib-input" onchange="onScalePresetChange()">
+                <option value="0.025">DEFAULT (0.025 m/px)</option>
+                <option value="0.035278">72 DPI // 1:100</option>
+                <option value="0.016933">150 DPI // 1:100</option>
+                <option value="0.008467">300 DPI // 1:100</option>
+                <option value="custom">CUSTOM / 2-PT CALIBRATE</option>
+              </select>
+            </div>
+            <div class="calib-group">
+              <label class="calib-label" for="pixel-to-meter">M / PX</label>
+              <input id="pixel-to-meter" class="calib-input calib-num" type="number" step="0.0001" min="0.0005" max="1" value="0.025" onchange="onManualScaleInput()" />
+            </div>
+            <div class="calib-group">
+              <label class="calib-label" for="ref-meters">REF LENGTH (m)</label>
+              <input id="ref-meters" class="calib-input calib-num" type="number" step="0.1" min="0.2" max="100" value="3.5" />
+            </div>
+            <button type="button" class="calib-btn" id="calib-btn" onclick="toggleCalibrationMode()" disabled>
+              2-PT CALIBRATE
+            </button>
+            <label class="calib-check">
+              <input type="checkbox" id="skip-text-filter" />
+              <span>SKIP TEXT FILTER</span>
+            </label>
+          </div>
+          <div class="calib-status" id="calib-status"></div>
+
+          <div class="error-banner" id="error-banner" style="display:none"></div>
+
+          <div class="dim-bar-horizontal">
+            <span class="dim-line"></span>
+            <span class="dim-callout dim-accent">&uarr; 16px GUTTER &darr;</span>
+            <span class="dim-line"></span>
+          </div>
+
+          <button class="btn-primary" id="analyze-btn" onclick="analyze()" disabled>
+            <span id="btn-text">SELECT FLOOR PLAN TO INITIALIZE</span>
+            <div class="spinner" id="spinner" style="display:none"></div>
+          </button>
         </div>
 
-        <!-- Warnings + Rooms -->
-        <div class="two-col">
-          <div class="card">
-            <div class="card-header">Structural Warnings</div>
-            <div id="warnings-list"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">Room Analysis</div>
-            <div id="rooms-list"></div>
-          </div>
-        </div>
-
-        <!-- Cost + Spans -->
-        <div class="two-col">
-          <div class="card">
-            <div class="card-header">Cost Estimation</div>
-            <div id="cost-list"></div>
-          </div>
-          <div class="card">
-            <div class="card-header">Span Analysis</div>
-            <div id="span-list"></div>
+        <!-- Progress -->
+        <div id="progress-section">
+          <div class="progress-card">
+            <span class="reg-mark reg-tl">+</span>
+            <span class="reg-mark reg-tr">+</span>
+            <div class="progress-header">
+              <span class="progress-label" id="progress-label">INITIALIZING PIPELINE...</span>
+              <span class="progress-pct" id="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+            </div>
+            <div class="steps" id="steps"></div>
           </div>
         </div>
 
-        <!-- Materials -->
-        <div class="card" style="margin-bottom:20px">
-          <div class="card-header">Material Recommendations</div>
-          <div id="materials-list"></div>
-        </div>
+        <!-- Results -->
+        <div id="results">
 
-        <!-- Export -->
-        <div class="export-bar">
-          <div class="export-meta">
-            <h3>Export Report</h3>
-            <p>Download full structural analysis as JSON or print-ready report</p>
+          <!-- Section 02: Structural Evaluation -->
+          <div class="section-header-rule">
+            <span class="section-bracket">&#9484;</span>
+            <span class="section-label">02 // STRUCTURAL EVALUATION &amp; TELEMETRY</span>
+            <span class="section-rule"></span>
+            <span class="dim-callout dim-accent">4-COL GRID // GAP 12px</span>
           </div>
-          <div class="export-btns">
-            <button class="btn-sm btn-solid" onclick="downloadJSON()">Download JSON</button>
-            <button class="btn-sm btn-ghost" onclick="printReport()">Print Report</button>
-          </div>
-        </div>
 
-      </div><!-- /results -->
-    </div><!-- /main -->
+          <div id="grade-card" class="grade-card"></div>
+
+          <div class="metrics-grid" id="metrics-grid"></div>
+
+          <!-- Section 03: 3D Orthographic / Perspective Model -->
+          <div class="section-header-rule">
+            <span class="section-bracket">&#9484;</span>
+            <span class="section-label">03 // 3D STRUCTURAL MODEL VIEWPORT</span>
+            <span class="section-rule"></span>
+            <span class="dim-callout dim-structural">HEIGHT: 520px // WEBGL</span>
+          </div>
+
+          <div class="viewer-section">
+            <div class="viewer-meta-bar">
+              <span class="section-title">ISOMETRIC PROJECTION // THREE.JS</span>
+              <span class="section-hint">L-DRAG: ROTATE &middot; SCROLL: ZOOM &middot; R-DRAG: PAN</span>
+            </div>
+            <div id="viewer-container">
+              <span class="reg-mark reg-tl">+</span>
+              <span class="reg-mark reg-tr">+</span>
+              <span class="reg-mark reg-bl">+</span>
+              <span class="reg-mark reg-br">+</span>
+              <div id="viewer"></div>
+              <div class="viewer-overlay-top">
+                <div class="viewer-legend">
+                  <div class="legend-title">LEGEND // ELEMENTS</div>
+                  <div class="legend-row"><div class="legend-swatch" style="background:#C2410C"></div>Load Bearing Wall</div>
+                  <div class="legend-row"><div class="legend-swatch" style="background:#57534E"></div>Partition Wall</div>
+                  <div class="legend-row"><div class="legend-swatch" style="background:#8B5A2B"></div>Door Frame</div>
+                  <div class="legend-row"><div class="legend-swatch" style="background:#F2EDE0; border-color:#1C1917"></div>Floor Slab</div>
+                </div>
+                <div class="viewer-hint-box">
+                  L-DRAG: ORBIT<br>
+                  WHEEL: SCALE<br>
+                  R-DRAG: PAN
+                </div>
+              </div>
+              <div class="layer-bar" id="layer-bar"></div>
+              <div class="view-btns">
+                <button class="view-btn" onclick="setTopView()">TOP</button>
+                <button class="view-btn" onclick="setIsoView()">ISO</button>
+                <button class="view-btn" onclick="setFrontView()">FRONT</button>
+                <button class="view-btn" onclick="resetView()">RESET</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 04: Warnings & Room Schedule -->
+          <div class="section-header-rule">
+            <span class="section-bracket">&#9484;</span>
+            <span class="section-label">04 // WARNINGS &amp; ROOM SCHEDULE</span>
+            <span class="section-rule"></span>
+            <span class="dim-callout dim-structural">2-COL // 50% / 50%</span>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <span class="reg-mark reg-tl">+</span>
+              <span class="reg-mark reg-tr">+</span>
+              <div class="card-header">
+                <span>STRUCTURAL WARNINGS</span>
+                <span class="card-spec-tag">CLICK TO LOCATE</span>
+              </div>
+              <div id="warnings-list"></div>
+            </div>
+            <div class="card">
+              <span class="reg-mark reg-tl">+</span>
+              <span class="reg-mark reg-tr">+</span>
+              <div class="card-header">
+                <span>ROOM SCHEDULE</span>
+                <span class="card-spec-tag">AREA / SPAN / AR</span>
+              </div>
+              <div id="rooms-list"></div>
+            </div>
+          </div>
+
+          <!-- Section 05: Cost & Span Analysis -->
+          <div class="section-header-rule">
+            <span class="section-bracket">&#9484;</span>
+            <span class="section-label">05 // COST BREAKDOWN &amp; SPAN LOAD</span>
+            <span class="section-rule"></span>
+            <span class="dim-callout dim-structural">2-COL // TELEMETRY</span>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <span class="reg-mark reg-tl">+</span>
+              <span class="reg-mark reg-tr">+</span>
+              <div class="card-header">
+                <span>COST ESTIMATION</span>
+                <span class="card-spec-tag">INR // +GST</span>
+              </div>
+              <div id="cost-list"></div>
+            </div>
+            <div class="card">
+              <span class="reg-mark reg-tl">+</span>
+              <span class="reg-mark reg-tr">+</span>
+              <div class="card-header">
+                <span>SPAN ANALYSIS</span>
+                <span class="card-spec-tag">METERS (m)</span>
+              </div>
+              <div id="span-list"></div>
+            </div>
+          </div>
+
+          <!-- Section 06: Material Specifications -->
+          <div class="section-header-rule">
+            <span class="section-bracket">&#9484;</span>
+            <span class="section-label">06 // MATERIAL SPECIFICATIONS</span>
+            <span class="section-rule"></span>
+            <span class="dim-callout dim-structural">SCORE / 100</span>
+          </div>
+
+          <div class="card" style="margin-bottom:24px">
+            <span class="reg-mark reg-tl">+</span>
+            <span class="reg-mark reg-tr">+</span>
+            <div class="card-header">
+              <span>MATERIAL RECOMMENDATIONS</span>
+              <span class="card-spec-tag">BY WALL TYPE</span>
+            </div>
+            <div id="materials-list"></div>
+          </div>
+
+          <!-- Section 07: Export -->
+          <div class="section-header-rule">
+            <span class="section-bracket">&#9484;</span>
+            <span class="section-label">07 // DOCUMENT EXPORT</span>
+            <span class="section-rule"></span>
+            <span class="dim-callout dim-structural">JSON / PRINT</span>
+          </div>
+
+          <div class="export-bar">
+            <div class="export-meta">
+              <h3>SPECIFICATION EXPORT</h3>
+              <p>Output: Full structural telemetry as JSON dataset or print-ready archival sheet.</p>
+            </div>
+            <div class="export-btns">
+              <button class="btn-sm btn-solid" onclick="downloadJSON()">DOWNLOAD JSON</button>
+              <button class="btn-sm btn-ghost" onclick="printReport()">PRINT SHEET</button>
+            </div>
+          </div>
+
+        </div><!-- /results -->
+      </main><!-- /main -->
+    </div><!-- /sheet-wrapper -->
 
     <div id="toast"></div>
     <script src="script.js"></script>

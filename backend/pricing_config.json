@@ -1,0 +1,19 @@
+{
+  "default_pixel_to_meter": 0.025,
+  "wall_height_m": 3.0,
+  "contingency_factor": 1.12,
+  "gst_rate": 0.18,
+  "span_thresholds_m": {
+    "medium": 4.5,
+    "high": 6.0,
+    "critical": 9.0
+  },
+  "material_rates_inr": {
+    "RCC": { "material": 2800, "labor": 1200, "unit": "sqm" },
+    "AAC Block": { "material": 750, "labor": 350, "unit": "sqm" },
+    "Fly Ash Brick": { "material": 850, "labor": 400, "unit": "sqm" },
+    "Steel Frame": { "material": 3500, "labor": 1800, "unit": "sqm" },
+    "Precast Concrete": { "material": 2200, "labor": 800, "unit": "sqm" },
+    "Red Brick": { "material": 950, "labor": 450, "unit": "sqm" }
+  }
+}

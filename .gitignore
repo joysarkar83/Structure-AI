@@ -3,3 +3,8 @@ venv
 model.json
 input.png
 intermediate_output
+backend/runs/
+runs/
+.pytest_cache/
+.env
+backend/models/

@@ -1,8 +1,8 @@
 import math
+from config import DEFAULT_PIXEL_TO_METER, WALL_HEIGHT_M
 
-
-PIXEL_TO_METER = 0.025
-WALL_HEIGHT = 3.0       # meters
+PIXEL_TO_METER = DEFAULT_PIXEL_TO_METER
+WALL_HEIGHT = WALL_HEIGHT_M
 DEFAULT_THICKNESS = 0.23  # meters (standard brick wall)
 FLOOR_THICKNESS = 0.15
 SCALE = 0.05           # render scale: pixels → Three.js units
@@ -605,7 +605,36 @@ def _build_warning_overlays(warnings, rooms, wall_models):
     return overlays
 
 
-def generate_3d(walls, rooms=None, doors=None, windows=None, warnings=None, text_regions=None):
+def _center_3d_scene(wall_models, floor_models, door_models, window_models, warning_overlays):
+    """Center all 3D scene coordinates around (0, 0, 0) in XZ plane."""
+    xs, zs = [], []
+    for w in wall_models:
+        xs.append(w["center"][0])
+        zs.append(w["center"][1])
+    for f in floor_models:
+        xs.append(f["center"][0])
+        zs.append(f["center"][1])
+    if not xs or not zs:
+        return
+    offset_x = (min(xs) + max(xs)) / 2.0
+    offset_z = (min(zs) + max(zs)) / 2.0
+
+    for w in wall_models:
+        w["center"] = [round(w["center"][0] - offset_x, 3), round(w["center"][1] - offset_z, 3)]
+    for f in floor_models:
+        f["center"] = [round(f["center"][0] - offset_x, 3), round(f["center"][1] - offset_z, 3)]
+    for d in door_models:
+        pos = d.get("position", [0, 0, 0])
+        d["position"] = [round(pos[0] - offset_x, 3), pos[1], round(pos[2] - offset_z, 3)]
+    for win in window_models:
+        pos = win.get("position", [0, 0, 0])
+        win["position"] = [round(pos[0] - offset_x, 3), pos[1], round(pos[2] - offset_z, 3)]
+    for ov in warning_overlays:
+        pos = ov.get("position", [0, 0, 0])
+        ov["position"] = [round(pos[0] - offset_x, 3), pos[1], round(pos[2] - offset_z, 3)]
+
+
+def generate_3d(walls, rooms=None, doors=None, windows=None, warnings=None, text_regions=None, pixel_to_meter=DEFAULT_PIXEL_TO_METER):
 
     wall_models = []
     floor_models = []
@@ -658,12 +687,16 @@ def generate_3d(walls, rooms=None, doors=None, windows=None, warnings=None, text
             cx = (room["x"] + room["width"]/2) * SCALE
             cz = (room["y"] + room["height"]/2) * SCALE
 
-            width_m = room["width"] * PIXEL_TO_METER
-            height_m = room["height"] * PIXEL_TO_METER
+            width_m = room["width"] * pixel_to_meter
+            height_m = room["height"] * pixel_to_meter
 
             area = width_m * height_m
 
             aspect_ratio = max(width_m, height_m) / max(min(width_m, height_m), 0.1)
+            raw_label = room.get("label", "")
+            label = raw_label if (raw_label and not raw_label.startswith("Room ")) else (
+                f"Bedroom {i+1}" if area > 10 else f"Small Room {i+1}"
+            )
 
             floor_models.append({
                 "id": f"floor_{i}",
@@ -672,8 +705,7 @@ def generate_3d(walls, rooms=None, doors=None, windows=None, warnings=None, text
                 "width": round(room["width"] * SCALE, 3),
                 "depth": round(room["height"] * SCALE, 3),
 
-                # 🔥 ADD THESE (frontend expects them)
-                "label": f"Bedroom {i+1}" if area > 10 else f"Small Room {i+1}",
+                "label": label,
                 "area_sqm": round(area, 2),
                 "aspect_ratio": round(aspect_ratio, 2)
             })
@@ -707,9 +739,7 @@ def generate_3d(walls, rooms=None, doors=None, windows=None, warnings=None, text
 
     warning_overlays = _build_warning_overlays(warnings, rooms or [], wall_models)
 
-    # Note: text_regions parameter is used ONLY for improving wall detection accuracy
-    # Text annotations are not rendered in 3D to keep the model clean and focused on
-    # actual structural elements (walls, rooms, doors, windows, warnings only)
+    _center_3d_scene(wall_models, floor_models, door_models, window_models, warning_overlays)
 
     return {
         "walls": wall_models,

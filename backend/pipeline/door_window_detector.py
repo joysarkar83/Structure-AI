@@ -133,13 +133,39 @@ def detect_triple_lines(gray):
     return windows
 
 
-def detect_doors_windows(image, walls=None):
+def _extract_openings_from_mask(mask, kind: str):
+    """Extract door or window bounding boxes from a CubiCasa5k binary mask."""
+    if mask is None or cv2.countNonZero(mask) == 0:
+        return []
+    num_labels, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    items = []
+    for i in range(1, num_labels):
+        x, y, w, h, area = stats[i]
+        if area < 40:
+            continue
+        items.append({
+            "x": int(x),
+            "y": int(y),
+            "width": int(w),
+            "height": int(h),
+            "type": f"ai_{kind}",
+        })
+    return items
+
+
+def detect_doors_windows(image, walls=None, door_mask=None, window_mask=None):
     """
-    Multi-method door & window detection:
-    1. Arc detection (HoughCircles) → doors
-    2. Wall gap detection → doors/windows
-    3. Triple-line detection → windows
+    Hybrid door & window detection:
+    Uses CubiCasa5k segmentation masks when available, otherwise falls back to:
+    1. Arc detection (HoughCircles) -> doors
+    2. Wall gap detection -> doors/windows
+    3. Triple-line detection -> windows
     """
+    ai_doors = _extract_openings_from_mask(door_mask, "door")
+    ai_windows = _extract_openings_from_mask(window_mask, "window")
+    if ai_doors or ai_windows:
+        return ai_doors, ai_windows
+
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
     # Method 1: Arc-based door detection

@@ -1,6 +1,6 @@
 // ── State ──────────────────────────────────────────────────
 let analysisData = null;
-const API = "http://127.0.0.1:8000";
+const API_BASE = window.API_BASE || "http://127.0.0.1:8000";
 
 const STEPS = [
     "Image Parsing", "Wall Detection", "Room Detection",
@@ -8,19 +8,132 @@ const STEPS = [
     "Materials", "Cost Estimation", "3D Generation"
 ];
 
-// ── File input ─────────────────────────────────────────────
+// ── File input & 2-Point Calibration ───────────────────────
 const fileInput = document.getElementById("file-input");
 const previewImg = document.getElementById("preview-img");
+const previewWrap = document.getElementById("preview-wrap");
+const calibCanvas = document.getElementById("calib-canvas");
+const calibBtn = document.getElementById("calib-btn");
+const calibStatus = document.getElementById("calib-status");
 const uploadPrompt = document.getElementById("upload-prompt");
 const analyzeBtn = document.getElementById("analyze-btn");
 
+let calibMode = false;
+let calibPoints = [];
+
+function showErrorBanner(msg) {
+    const el = document.getElementById("error-banner");
+    if (!el) return;
+    if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
+    el.textContent = `ERROR // ${msg}`;
+    el.style.display = "block";
+}
+
+function syncCalibCanvasSize() {
+    if (!calibCanvas || !previewImg) return;
+    calibCanvas.width = previewImg.clientWidth || 1;
+    calibCanvas.height = previewImg.clientHeight || 1;
+    drawCalibOverlay();
+}
+
+function drawCalibOverlay() {
+    if (!calibCanvas) return;
+    const ctx = calibCanvas.getContext("2d");
+    ctx.clearRect(0, 0, calibCanvas.width, calibCanvas.height);
+    if (!calibPoints.length) return;
+
+    ctx.strokeStyle = "#C2410C";
+    ctx.fillStyle = "#C2410C";
+    ctx.lineWidth = 2;
+
+    if (calibPoints.length === 2) {
+        ctx.beginPath();
+        ctx.moveTo(calibPoints[0].dx, calibPoints[0].dy);
+        ctx.lineTo(calibPoints[1].dx, calibPoints[1].dy);
+        ctx.stroke();
+    }
+    calibPoints.forEach((pt, idx) => {
+        ctx.beginPath();
+        ctx.arc(pt.dx, pt.dy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "bold 11px 'IBM Plex Mono', monospace";
+        ctx.fillText(`P${idx + 1}`, pt.dx + 6, pt.dy - 6);
+    });
+}
+
+function toggleCalibrationMode() {
+    calibMode = !calibMode;
+    calibPoints = [];
+    calibBtn.classList.toggle("active", calibMode);
+    calibCanvas.classList.toggle("active", calibMode);
+    syncCalibCanvasSize();
+    calibStatus.textContent = calibMode
+        ? "CALIBRATION ACTIVE: Click 2 points on a wall of known length."
+        : "";
+}
+
+function onScalePresetChange() {
+    const val = document.getElementById("scale-preset").value;
+    if (val !== "custom") {
+        document.getElementById("pixel-to-meter").value = val;
+        calibStatus.textContent = `SCALE SET: ${val} m/px`;
+    }
+}
+
+function onManualScaleInput() {
+    document.getElementById("scale-preset").value = "custom";
+    const val = document.getElementById("pixel-to-meter").value;
+    calibStatus.textContent = `CUSTOM SCALE: ${val} m/px`;
+}
+
+calibCanvas.addEventListener("click", e => {
+    if (!calibMode) return;
+    e.stopPropagation();
+    const rect = calibCanvas.getBoundingClientRect();
+    const dx = e.clientX - rect.left;
+    const dy = e.clientY - rect.top;
+    const scaleX = previewImg.naturalWidth / (rect.width || 1);
+    const scaleY = previewImg.naturalHeight / (rect.height || 1);
+    calibPoints.push({ dx, dy, nx: dx * scaleX, ny: dy * scaleY });
+    drawCalibOverlay();
+
+    if (calibPoints.length === 2) {
+        const pxDist = Math.hypot(
+            calibPoints[1].nx - calibPoints[0].nx,
+            calibPoints[1].ny - calibPoints[0].ny
+        );
+        const refMeters = parseFloat(document.getElementById("ref-meters").value) || 3.5;
+        if (pxDist > 4) {
+            const p2m = Math.min(1.0, Math.max(0.0005, refMeters / pxDist));
+            document.getElementById("pixel-to-meter").value = p2m.toFixed(6);
+            document.getElementById("scale-preset").value = "custom";
+            calibStatus.textContent = `CALIBRATED: ${pxDist.toFixed(1)} px = ${refMeters} m -> ${p2m.toFixed(6)} m/px`;
+            showToast(`Scale calibrated: ${p2m.toFixed(5)} m/px`, "success");
+        }
+        calibMode = false;
+        calibBtn.classList.remove("active");
+        calibCanvas.classList.remove("active");
+    } else {
+        calibStatus.textContent = "POINT 1 RECORDED: Click second point to complete measurement.";
+    }
+});
+
+previewImg.addEventListener("load", syncCalibCanvasSize);
+window.addEventListener("resize", syncCalibCanvasSize);
+
 fileInput.addEventListener("change", () => {
     const f = fileInput.files[0]; if (!f) return;
+    showErrorBanner(null);
+    calibPoints = [];
+    calibMode = false;
+    calibBtn.classList.remove("active");
+    calibCanvas.classList.remove("active");
     previewImg.src = URL.createObjectURL(f);
-    previewImg.style.display = "block";
+    previewWrap.style.display = "inline-block";
     uploadPrompt.style.display = "none";
     analyzeBtn.disabled = false;
-    document.getElementById("btn-text").textContent = `Analyze "${f.name}"`;
+    calibBtn.disabled = false;
+    document.getElementById("btn-text").textContent = `EXECUTE ANALYSIS: "${f.name}"`;
 });
 
 const zone = document.getElementById("upload-zone");
@@ -33,46 +146,92 @@ zone.addEventListener("drop", e => {
     fileInput.files = dt.files; fileInput.dispatchEvent(new Event("change"));
 });
 
-// ── Analyze ────────────────────────────────────────────────
+// ── Analyze (Real Backend Polling) ─────────────────────────
+async function pollRunStatus(runId) {
+    while (true) {
+        const res = await fetch(`${API_BASE}/status/${runId}`);
+        const st = await res.json();
+        if (!res.ok) {
+            throw new Error(st.detail || `Status check failed (${res.status})`);
+        }
+        (st.completed_steps || []).forEach(idx => doneStep(idx));
+        if (typeof st.step_index === "number" && st.step_index < STEPS.length) {
+            activateStep(st.step_index);
+        }
+        setProgress(st.progress || 0, (st.stage || "Running...").toUpperCase());
+
+        if (st.status === "completed") {
+            markAllDone();
+            setProgress(100, "ANALYSIS COMPLETE");
+            return st.result;
+        }
+        if (st.status === "failed") {
+            const err = new Error(st.error || "Analysis failed.");
+            err.httpStatus = st.http_status || 422;
+            throw err;
+        }
+        await new Promise(r => setTimeout(r, 350));
+    }
+}
+
 async function analyze() {
     const file = fileInput.files[0];
     if (!file) return showToast("Please select a floor plan image.", "error");
 
+    showErrorBanner(null);
     analyzeBtn.disabled = true;
     document.getElementById("spinner").style.display = "block";
-    document.getElementById("btn-text").textContent = "Analyzing...";
+    document.getElementById("btn-text").textContent = "EXECUTING PIPELINE...";
     document.getElementById("results").style.display = "none";
     document.getElementById("progress-section").style.display = "block";
 
     initSteps();
-    const iv = animateProgress();
 
     try {
+        const presetVal = document.getElementById("scale-preset").value;
+        const p2m = parseFloat(document.getElementById("pixel-to-meter").value) || 0.025;
+        const skipText = document.getElementById("skip-text-filter").checked;
+        const autoScale = presetVal === "0.025" && Math.abs(p2m - 0.025) < 1e-6;
+        const qs = new URLSearchParams({
+            pixel_to_meter: String(p2m),
+            skip_text_filter: String(skipText),
+            auto_scale: String(autoScale),
+        });
+
         const fd = new FormData();
         fd.append("file", file);
-        const res = await fetch(`${API}/upload`, { method: "POST", body: fd });
-        const data = await res.json();
-        clearInterval(iv);
-        setProgress(100, "Analysis complete");
-        markAllDone();
-        if (data.status === "success") {
+        const res = await fetch(`${API_BASE}/upload?${qs.toString()}`, { method: "POST", body: fd });
+        const payload = await res.json();
+
+        if (!res.ok) {
+            throw new Error(payload.detail || payload.message || `Upload failed (${res.status})`);
+        }
+
+        let data = payload;
+        if (payload.status === "queued" && payload.run_id) {
+            data = await pollRunStatus(payload.run_id);
+        }
+
+        if (data && data.status === "success") {
             analysisData = data;
-            await new Promise(r => setTimeout(r, 500));
+            await new Promise(r => setTimeout(r, 250));
             renderResults(data);
             showToast("Analysis complete!", "success");
         } else {
-            showToast(data.message || "Analysis returned a warning.", "error");
+            const msg = data?.message || "Analysis returned a warning.";
+            showErrorBanner(msg);
+            showToast(msg, "error");
         }
     } catch (e) {
-        clearInterval(iv);
-        setProgress(0, "Connection failed");
-        showToast(`Cannot reach backend at ${API}. Is FastAPI running?`, "error");
+        setProgress(0, "PIPELINE HALTED");
+        showErrorBanner(e.message || `Cannot reach backend at ${API_BASE}.`);
+        showToast(e.message || `Cannot reach backend at ${API_BASE}.`, "error");
         console.error(e);
     } finally {
         analyzeBtn.disabled = false;
         document.getElementById("spinner").style.display = "none";
-        document.getElementById("btn-text").textContent = "Re-analyze";
-        setTimeout(() => { document.getElementById("progress-section").style.display = "none"; }, 1500);
+        document.getElementById("btn-text").textContent = "RE-EXECUTE ANALYSIS";
+        setTimeout(() => { document.getElementById("progress-section").style.display = "none"; }, 1200);
     }
 }
 
@@ -80,16 +239,7 @@ async function analyze() {
 function initSteps() {
     document.getElementById("steps").innerHTML =
         STEPS.map((s, i) => `<span class="step-tag" id="st-${i}">${s}</span>`).join("");
-    setProgress(5, "Uploading image...");
-}
-function animateProgress() {
-    let step = 0; activateStep(0);
-    return setInterval(() => {
-        if (step < STEPS.length - 1) {
-            doneStep(step); step++; activateStep(step);
-            setProgress(Math.min(5 + (step + 1) * 10, 90), `Running: ${STEPS[step]}...`);
-        }
-    }, 700);
+    setProgress(2, "UPLOADING SHEET...");
 }
 function setProgress(pct, label) {
     document.getElementById("progress-fill").style.width = pct + "%";
@@ -109,18 +259,19 @@ function markAllDone() { STEPS.forEach((_, i) => doneStep(i)); }
 // ── Render results ─────────────────────────────────────────
 function renderResults(data) {
     document.getElementById("results").style.display = "block";
-    renderGrade(data.structural_grade);
+    renderGrade(data.structural_grade, data.ai_metadata, data.pixel_to_meter);
     renderMetrics(data);
     renderWarnings(data.structural_warnings);
     renderRooms(data.rooms || data.model?.rooms || []);
     renderCost(data.cost_estimation);
     renderSpans(data.span_analysis);
     renderMaterials(data.material_recommendations);
-    load3D();
+    const modelUrl = data.model_url ? `${API_BASE}${data.model_url}` : "model.json";
+    load3D(modelUrl);
     setTimeout(() => window.scrollTo({ top: 280, behavior: "smooth" }), 100);
 }
 
-function renderGrade(grade) {
+function renderGrade(grade, aiMeta, p2m) {
     if (!grade) return;
     const letter = grade.grade;
     const cls = letter.includes("+") ? "grade-A" : `grade-${letter}`;
@@ -129,10 +280,13 @@ function renderGrade(grade) {
         "B": "Good Structure", "C": "Fair Structure",
         "D": "Needs Attention", "F": "Critical Issues"
     };
+    const segLabel = (aiMeta?.segmentation_source || "opencv_fallback").toUpperCase();
+    const vlmLabel = aiMeta?.vlm_used ? "GEMINI VLM: ON" : "GEMINI VLM: OFF";
+    const scaleLabel = p2m ? `SCALE: ${Number(p2m).toFixed(4)} m/px` : "";
     document.getElementById("grade-card").innerHTML = `
           <div class="grade-ring ${cls}">${letter}</div>
           <div class="grade-meta">
-            <div class="grade-eyebrow">Structural Safety Grade</div>
+            <div class="grade-eyebrow">Structural Safety Grade // SEG: ${segLabel} // ${vlmLabel} // ${scaleLabel}</div>
             <div class="grade-title">${labels[letter] || "Structural Grade"}</div>
             <div class="grade-desc">${grade.interpretation || ""}</div>
           </div>
@@ -269,6 +423,8 @@ function renderMaterials(recs) {
 
 // ── 3D Scene ───────────────────────────────────────────────
 let scene3d = null;
+let renderer3d = null;
+let animFrameId = null;
 const layers = { lb: true, pt: true, rooms: true, doors: true, windows: true, warnings: true };
 const meshGroups = { lb: [], pt: [], rooms: [], doors: [], windows: [], warnings: [] };
 const wallMeshesById = new Map();
@@ -281,13 +437,38 @@ let baseZoom = 60;
 let wireOn = false;
 let _setViewFn = null;
 
-function load3D() {
-    fetch("model.json")
+function disposeSceneResources() {
+    if (animFrameId !== null) {
+        cancelAnimationFrame(animFrameId);
+        animFrameId = null;
+    }
+    if (scene3d) {
+        scene3d.traverse(obj => {
+            if (obj.geometry) obj.geometry.dispose();
+            const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+            mats.forEach(mat => {
+                if (!mat) return;
+                if (mat.map) mat.map.dispose();
+                mat.dispose();
+            });
+        });
+        scene3d = null;
+    }
+    if (renderer3d) {
+        renderer3d.dispose();
+        renderer3d.forceContextLoss?.();
+        renderer3d = null;
+    }
+}
+
+function load3D(modelUrl = "model.json") {
+    fetch(modelUrl)
         .then(r => { if (!r.ok) throw new Error(`model.json ${r.status}`); return r.json(); })
         .then(data => build3DScene(data))
         .catch(err => {
+            disposeSceneResources();
             document.getElementById("viewer").innerHTML =
-                `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);flex-direction:column;gap:14px">
+                `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-secondary);flex-direction:column;gap:14px">
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                 </svg>
@@ -298,6 +479,7 @@ function load3D() {
 }
 
 function build3DScene(data) {
+    disposeSceneResources();
     const container = document.getElementById("viewer");
     container.innerHTML = "";
     Object.keys(meshGroups).forEach(k => { meshGroups[k] = []; });
@@ -315,6 +497,7 @@ function build3DScene(data) {
     const H = container.offsetHeight || 520;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer3d = renderer;
     renderer.setSize(W, H);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
@@ -324,8 +507,8 @@ function build3DScene(data) {
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b1020);
-    scene.fog = new THREE.FogExp2(0x0b1020, 0.007);
+    scene.background = new THREE.Color(0xfaf7f0);
+    scene.fog = new THREE.FogExp2(0xfaf7f0, 0.004);
     scene3d = scene;
 
     const camera = new THREE.PerspectiveCamera(52, W / H, 0.1, 2000);
@@ -333,21 +516,21 @@ function build3DScene(data) {
     scene.add(modelRoot);
 
     // Lights
-    scene.add(new THREE.AmbientLight(0xe6ecff, 0.42));
-    const sun = new THREE.DirectionalLight(0xf8faff, 1.0);
+    scene.add(new THREE.AmbientLight(0xfffbeb, 0.65));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
     sun.position.set(40, 60, 30);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     scene.add(sun);
-    const fill = new THREE.DirectionalLight(0x4fd1c5, 0.28);
+    const fill = new THREE.DirectionalLight(0xf5f0e8, 0.35);
     fill.position.set(-30, 25, -20);
     scene.add(fill);
-    const bounce = new THREE.DirectionalLight(0x2f4268, 0.14);
+    const bounce = new THREE.DirectionalLight(0xd6cfc0, 0.2);
     bounce.position.set(0, -10, 20);
     scene.add(bounce);
 
     // Grid
-    const grid = new THREE.GridHelper(400, 80, 0x2f4268, 0x1b2740);
+    const grid = new THREE.GridHelper(400, 80, 0xc5bfb0, 0xd6cfc0);
     grid.position.y = -0.08;
     scene.add(grid);
     const axes = new THREE.AxesHelper(5);
@@ -360,7 +543,7 @@ function build3DScene(data) {
         const w = f.width || 0.1, d = f.depth || 0.1;
         const cx = f.center?.[0] ?? 0, cz = f.center?.[1] ?? 0;
         const geo = new THREE.BoxGeometry(w, 0.15, d);
-        const mat = new THREE.MeshStandardMaterial({ color: 0x1b2740, roughness: 0.88 });
+        const mat = new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.92 });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.position.set(cx, -0.075, cz);
         mesh.receiveShadow = true;
@@ -369,9 +552,9 @@ function build3DScene(data) {
     });
 
     // Walls
-    const matLB = new THREE.MeshStandardMaterial({ color: 0xf9735b, roughness: 0.65, metalness: 0.04 });
-    const matPT = new THREE.MeshStandardMaterial({ color: 0x4fd1c5, roughness: 0.75, metalness: 0.02 });
-    const matLintel = new THREE.MeshStandardMaterial({ color: 0xa9b6d3, roughness: 0.8 });
+    const matLB = new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.7, metalness: 0.02 });
+    const matPT = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.8, metalness: 0.02 });
+    const matLintel = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.85 });
     const WALL_H = 3.0;
     const THICK = 0.36;
 
@@ -575,16 +758,19 @@ function build3DScene(data) {
         const canvas = document.createElement("canvas");
         canvas.width = 256; canvas.height = 64;
         const ctx = canvas.getContext("2d");
-        ctx.fillStyle = "rgba(15,23,42,0.72)";
+        ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(4, 4, 248, 56);
-        ctx.font = "bold 20px Inter, Arial, sans-serif";
-        ctx.fillStyle = "rgba(255,255,255,0.82)";
+        ctx.strokeStyle = "#1C1917";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(4, 4, 248, 56);
+        ctx.font = "bold 20px 'IBM Plex Mono', monospace";
+        ctx.fillStyle = "#1C1917";
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(label, 128, 32);
+        ctx.fillText(label.toUpperCase(), 128, 32);
 
         const tex = new THREE.CanvasTexture(canvas);
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-        sprite.position.set(cx, 0.7, cz);
+        sprite.position.set(cx, 2.6, cz);
         sprite.scale.set(4.5, 1.1, 1);
         modelRoot.add(sprite);
         meshGroups.rooms.push(sprite);
@@ -642,35 +828,35 @@ function build3DScene(data) {
     document.getElementById("layer-bar").innerHTML = `
           <label class="layer-toggle on" id="lb-wrap">
             <input type="checkbox" id="lb-toggle" checked onchange="toggleLayer('lb')" />
-            <span class="layer-dot" style="background:#F9735B"></span>
-            <span class="layer-label">Load Bearing</span>
+            <span class="layer-dot" style="background:#C2410C"></span>
+            <span class="layer-label">LOAD BEARING</span>
           </label>
           <label class="layer-toggle on" id="pt-wrap">
             <input type="checkbox" id="pt-toggle" checked onchange="toggleLayer('pt')" />
-            <span class="layer-dot" style="background:#4FD1C5"></span>
-            <span class="layer-label">Partitions</span>
+            <span class="layer-dot" style="background:#57534E"></span>
+            <span class="layer-label">PARTITIONS</span>
           </label>
           <label class="layer-toggle on" id="rooms-wrap">
             <input type="checkbox" id="rooms-toggle" checked onchange="toggleLayer('rooms')" />
-            <span class="layer-dot" style="background:#34D399"></span>
-            <span class="layer-label">Rooms</span>
+            <span class="layer-dot" style="background:#F2EDE0"></span>
+            <span class="layer-label">ROOMS</span>
           </label>
-                    <label class="layer-toggle on" id="doors-wrap">
-                        <input type="checkbox" id="doors-toggle" checked onchange="toggleLayer('doors')" />
-                        <span class="layer-dot" style="background:#8B4513"></span>
-                        <span class="layer-label">Doors</span>
-                    </label>
-                    <label class="layer-toggle on" id="windows-wrap">
-                        <input type="checkbox" id="windows-toggle" checked onchange="toggleLayer('windows')" />
-                        <span class="layer-dot" style="background:#87CEEB"></span>
-                        <span class="layer-label">Windows</span>
-                    </label>
+          <label class="layer-toggle on" id="doors-wrap">
+            <input type="checkbox" id="doors-toggle" checked onchange="toggleLayer('doors')" />
+            <span class="layer-dot" style="background:#8B5A2B"></span>
+            <span class="layer-label">DOORS</span>
+          </label>
+          <label class="layer-toggle on" id="windows-wrap">
+            <input type="checkbox" id="windows-toggle" checked onchange="toggleLayer('windows')" />
+            <span class="layer-dot" style="background:#A8A29E"></span>
+            <span class="layer-label">WINDOWS</span>
+          </label>
           <label class="layer-toggle on" id="warnings-wrap">
             <input type="checkbox" id="warnings-toggle" checked onchange="toggleLayer('warnings')" />
-            <span class="layer-dot" style="background:#FBBF24"></span>
-            <span class="layer-label">Warnings</span>
+            <span class="layer-dot" style="background:#FEF08A"></span>
+            <span class="layer-label">WARNINGS</span>
           </label>
-          <button class="layer-btn" id="wire-btn" onclick="toggleWireframe()">Wireframe</button>
+          <button class="layer-btn" id="wire-btn" onclick="toggleWireframe()">WIREFRAME</button>
         `;
     Object.keys(layers).forEach(syncLayerToggle);
 
@@ -706,7 +892,7 @@ function build3DScene(data) {
     }
 
     const animate = () => {
-        requestAnimationFrame(animate);
+        animFrameId = requestAnimationFrame(animate);
         aRX += (rotX - aRX) * DAMP; aRY += (rotY - aRY) * DAMP;
         aZ += (zoom - aZ) * DAMP; aPX += (panX - aPX) * DAMP; aPZ += (panZ - aPZ) * DAMP;
         const r = aZ;

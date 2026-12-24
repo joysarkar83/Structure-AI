@@ -1,217 +1,116 @@
-# Autonomous Structural AI
+# Autonomous Structural AI (StructureAI v2.0)
 
-Autonomous Structural AI is an end-to-end floor-plan intelligence system that transforms a 2D architectural image into structural insights, a 3D building model, and an engineering-style report.
+Autonomous Structural AI is an end-to-end floor-plan intelligence system that transforms a 2D architectural image into structural diagnostics, a 3D building model, and an engineering specification sheet.
 
-It combines computer vision, structural heuristics, material recommendation logic, and interactive visualization in a single workflow.
+It combines a **Hybrid AI + OpenCV pipeline** (optional CubiCasa5k segmentation + optional Gemini Vision semantic/scale extraction, with an enhanced thick-wall OpenCV fallback), structural heuristics, INR cost estimation, and an Engineering Blueprint frontend.
 
-## What this project does
+## Key Capabilities
 
-Given a floor plan image (`PNG/JPG/BMP`), the system:
+- **Hybrid Floor-Plan Parsing**:
+  - **CubiCasa5k Segmentation** (optional ONNX/PyTorch) for pixel-accurate walls, doors, and windows
+  - **Enhanced OpenCV Fallback** with thickness-based wall isolation (strips thin furniture & dimension lines) and directional window-gap bridging
+  - **Gemini Vision** (optional via `GEMINI_API_KEY`) or **EasyOCR** / contour filtering + `cv2.inpaint` for room labeling and automatic `pixel_to_meter` calibration
+- **Scale Calibration**:
+  - UI presets (`Default 0.025 m/px`, `72/150/300 DPI`) or interactive **2-Point Calibration** directly on the uploaded floor plan
+- **Structural Analysis & Costing**:
+  - Classifies walls into load-bearing vs. partition candidates via boundary & connectivity graph analysis
+  - Evaluates room spans (`4.5 m`, `6.0 m`, `9.0 m` thresholds), structural warnings, and overall safety grade (`A+`–`F`)
+  - Estimates material + labor + `12%` contingency + `18%` GST from externalized INR rates in `backend/pricing_config.json`
+- **Isolated Per-Run 3D Export**:
+  - Generates isolated per-run artifacts in `backend/runs/{run_id}/model.json` and streams real stage progress via `GET /status/{run_id}`
 
-- Parses and enhances the drawing using CV preprocessing
-- Detects walls, rooms, doors, and windows
-- Classifies walls into load-bearing vs partition candidates
-- Generates structural warnings with severity levels
-- Detects large spans and potential structural risk zones
-- Recommends materials by wall type and score
-- Estimates construction cost (material + labor + GST + contingency)
-- Produces a structural grade report
-- Exports a 3D scene (`model.json`) for interactive frontend rendering
+## Tech Stack
 
-## Tech stack
+- **Backend**: FastAPI, Uvicorn, OpenCV, NumPy, Pillow
+- **Frontend**: HTML/CSS/JavaScript (Engineering Blueprint Design System) + Three.js (`r128`)
+- **Testing**: `pytest`
 
-### Backend
-- FastAPI
-- Uvicorn
-- OpenCV
-- NumPy
-
-### Frontend
-- HTML/CSS/JavaScript
-- Three.js (`r128`) for 3D visualization
-
-## Repository structure
+## Repository Structure
 
 ```text
-autonomous-structural-ai/
+Autonomous-Structural-AI/
 ├── backend/
-│   ├── app.py
-│   ├── parser/
-│   │   ├── floor_parser.py
-│   │   ├── wall_detector.py
-│   │   ├── room_detector.py
-│   │   └── door_window_detector.py
-│   ├── structural/
-│   │   ├── load_bearing.py
-│   │   ├── warnings.py
-│   │   └── span_detector.py
-│   ├── materials/
-│   │   ├── recommender.py
-│   │   ├── cost_estimator.py
-│   │   └── material_db.py
-│   ├── generator/
-│   │   ├── model_3d.py
-│   │   └── export_threejs.py
-│   ├── report/
-│   │   └── report_generator.py
-│   └── ...
+│   ├── app.py                     # FastAPI routes, CORS, upload validation, /status/{run_id}
+│   ├── config.py                  # Paths, upload limits, CORS, pricing/threshold loader
+│   ├── pricing_config.json        # Externalized INR rates, GST, contingency, span thresholds
+│   ├── diagnostics/
+│   │   └── intermediate_artifacts.py
+│   ├── pipeline/
+│   │   ├── ai_segmentation.py     # CubiCasa5k (ONNX/PyTorch) + OpenCV thick-wall fallback
+│   │   ├── vlm_semantic.py        # Optional Gemini Vision room labeling & auto-scale
+│   │   ├── floor_parser.py        # CLAHE + text inpainting + Hough preprocessing
+│   │   ├── text_filter.py         # EasyOCR / contour text detection & inpainting
+│   │   ├── wall_detector.py       # Wall skeletonization, collinear merge, deduplication
+│   │   ├── wall_graph.py          # Endpoint connectivity graph & node degrees
+│   │   ├── room_detector.py       # Connected-components room segmentation & labeling
+│   │   ├── door_window_detector.py# AI mask extraction + arc/gap/triple-line fallback
+│   │   ├── boundary.py            # Perimeter wall detection
+│   │   ├── load_bearing.py        # Load-bearing vs. partition classification
+│   │   ├── warnings.py            # Structural warnings (low/medium/high/critical)
+│   │   ├── span_detector.py       # Room span & beam requirement checks
+│   │   ├── recommender.py         # Material recommendations by wall type & score
+│   │   ├── cost_estimator.py      # INR material + labor + contingency + GST
+│   │   ├── report_generator.py    # Structural grade (A+–F) & summary report
+│   │   ├── model_3d.py            # Centered 3D scene builder
+│   │   ├── export_threejs.py      # Per-run Three.js JSON exporter
+│   │   └── runner.py              # Headless pipeline runner & progress callbacks
+│   └── runs/                      # Gitignored per-run outputs (model.json + artifacts)
 ├── frontend/
 │   ├── index.html
-│   ├── script.js
 │   ├── style.css
-│   └── model.json
-├── sample_input/
-│   ├── sample1.jpg
-│   └── sample2.jpg
+│   └── script.js
+├── sample_input/                  # Sample floor-plan images
+├── tests/
+│   └── test_pipeline.py           # Pytest smoke & unit tests
 ├── requirements.txt
-└── serve_frontend.py
+├── run.py                         # One-step launcher (backend :8000 + frontend :5500)
+├── serve_frontend.py              # Standalone static frontend server
+└── README.md
 ```
 
-## Installation Guide
+## Quick Start
 
-### 1. Git Clone
-```bash
-git clone https://github.com/joysarkar83/autonomous-structural-ai.git
-cd autonomous-structural-ai
-```
-
-### 2. Virtual Environment (Not mandatory but recommended)
+### 1. Environment Setup
 ```bash
 python -m venv venv
-source venv/bin/activate #On Linux or Mac
-venv\Scripts\activate #On Windows
+venv\Scripts\activate        # Windows
+# source venv/bin/activate   # Linux / macOS
 pip install -r requirements.txt
 ```
 
-### 3. Backend
+### 2. Optional Hybrid AI Configuration (No Manual File Placement Required)
+The app runs out-of-the-box with zero extra files or API keys. To enable the optional AI stages, copy `.env.example` to `.env` in the project root:
+```ini
+GEMINI_API_KEY=your-api-key        # enables room names + automatic scale from dimension text
+CUBICASA_AUTO_DOWNLOAD=1           # auto-downloads CubiCasa5k weights on first run (requires torch)
+```
+
+### 3. Run Both Servers in One Step
 ```bash
-cd backend
-python -m uvicorn app:app --reload
+python run.py
 ```
+- Frontend: `http://127.0.0.1:5500`
+- Backend API: `http://127.0.0.1:8000` (Swagger docs at `/docs`)
 
-### 4. Frontend
+*(Alternatively, run `uvicorn app:app --reload` inside `backend/` and `python serve_frontend.py 5500` from the root.)*
+
+### 4. Run Tests
 ```bash
-#Create New Terminal
-cd frontend
-python -m http.server 5500
+pytest -v
 ```
 
-Open `http://localhost:5500` in your browser.
+## API Overview
 
+- `GET /` — Service info and endpoint list
+- `GET /health` — Health check (`{"status": "ok", "version": "2.0.0"}`)
+- `POST /upload` — Accepts `multipart/form-data` (`file`, max `15 MB`, `PNG/JPG/BMP/TIFF`) and query params `pixel_to_meter`, `skip_text_filter`, `auto_scale`, `debug`, `sync`. Returns `202` with `run_id` (or `200` when `sync=true`, `422` if no walls/rooms detected).
+- `GET /status/{run_id}` — Real-time pipeline stage progress and final analysis payload (`model_url`, `ai_metadata`, `structural_grade`, `cost_estimation`, `structural_warnings`, `span_analysis`, `rooms`, `report`).
+- `GET /runs/{run_id}/model.json` — Static Three.js 3D scene JSON for that run.
 
-## Pipeline Flow
+## Important Notes
 
-```
-Upload PNG/JPG
-     │
-     ▼
-parse_floor_plan()          ← CLAHE + adaptive threshold + Hough
-     │
-     ▼
-detect_walls()              ← Cluster → merge collinear → dedup
-     │
-     ├──► detect_rooms()    ← Connected components + room labeling
-     │
-     ├──► detect_doors_windows()  ← Arcs + gap scan + triple lines
-     │
-     ▼
-detect_load_bearing()       ← Boundary + graph + structural score
-     │
-     ├──► structural_warnings()   ← 4-level severity system
-     ├──► detect_large_spans()    ← Span physics checks
-     ├──► recommend_materials()   ← Score-aware recommendations
-     ├──► estimate_cost()         ← Area-based + GST + contingency
-     └──► generate_report()       ← Grade A+–F + executive summary
-          │
-          ▼
-     generate_3d()          ← Walls + floors + doors + windows + roof
-          │
-          ▼
-     export_threejs()        ← model.json → Three.js renderer
-```
-
-## API overview
-
-### `GET /`
-Basic service info and available endpoints.
-
-### `GET /health`
-Health status and version check.
-
-### `POST /upload`
-Main analysis endpoint.
-
-**Input**
-- `multipart/form-data`
-- Field: `file` (image)
-
-**Optional query params**
-- `skip_text_filter` (bool): bypass text-filter path for diagnostics
-- `debug` (bool): enable debug behavior in parsing stages
-
-**Response includes**
-- `summary` (wall/room/door/window counts)
-- `structural_grade`
-- `building_stats`
-- `material_recommendations`
-- `cost_estimation`
-- `structural_warnings`
-- `span_analysis`
-- `rooms`
-- `report`
-- `intermediate_output_dir`
-
-## Analysis pipeline
-
-1. Floor plan parsing and line extraction
-2. Wall detection and cleanup
-3. Room detection
-4. Door/window detection
-5. Load-bearing inference
-6. Structural warnings + span checks
-7. Material recommendation
-8. Cost estimation
-9. Report generation
-10. 3D model generation and export
-
-## Frontend features
-
-- Drag-and-drop floor plan upload
-- Live analysis progress steps
-- Structural grade card and metrics
-- Interactive 3D viewer with:
-  - rotation, zoom, pan
-  - top/iso/front presets
-  - wireframe mode
-  - layer toggles (load-bearing, partition, rooms, doors, windows, warnings)
-- Warning-to-wall highlighting in 3D
-- Room analysis, span analysis, cost and material panels
-- JSON export and print-friendly report workflow
-
-## Input recommendations
-
-For best analysis quality, use:
-
-- High-contrast architectural floor plans
-- PNG or high-quality JPG/BMP
-- At least `600 x 600` resolution
-- Clean drawings rather than hand sketches
-
-## Dependencies
-
-From `requirements.txt`:
-
-- `fastapi==0.111.0`
-- `uvicorn==0.29.0`
-- `python-multipart==0.0.9`
-- `opencv-python==4.9.0.80`
-- `numpy==1.26.4`
-
-## Important notes
-
-- This system is intended for preliminary structural analysis.
-- Generated recommendations and reports should be reviewed by a licensed structural engineer before real-world execution.
-- Cost outputs are indicative and region/site dependent.
+- This system is intended for **preliminary** structural analysis only.
+- Generated recommendations, grades, and INR cost estimates must be reviewed by a licensed structural engineer before real-world construction.
 
 ## License
 

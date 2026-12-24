@@ -1,45 +1,124 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-import shutil
+import io
 import os
 import traceback
+import uuid
+
 import cv2
 import numpy as np
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from PIL import Image
 
-from parser.floor_parser import parse_floor_plan
-from parser.wall_detector import detect_walls
-from parser.room_detector import detect_rooms
-from parser.door_window_detector import detect_doors_windows
-from structural.load_bearing import detect_load_bearing
-from structural.warnings import structural_warnings
-from structural.span_detector import detect_large_spans
-from materials.recommender import recommend_materials
-from materials.cost_estimator import estimate_cost
-from generator.model_3d import generate_3d
-from generator.export_threejs import export_threejs
-from report.report_generator import generate_report
-from geometry.wall_graph import build_wall_graph
-from structural.boundary import detect_outer_walls
-from diagnostics.intermediate_artifacts import save_intermediate_artifacts
+from config import (
+    ALLOWED_EXTENSIONS,
+    CORS_ORIGINS,
+    DEFAULT_PIXEL_TO_METER,
+    MAX_IMAGE_EDGE,
+    MAX_UPLOAD_BYTES,
+    RUNS_DIR,
+)
+from pipeline.runner import (
+    PipelineValidationError,
+    resize_image_if_needed,
+    run_analysis_pipeline,
+)
+
+RUNS_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title="Autonomous Structural Intelligence System",
-    description="AI-powered floor plan analysis → 3D model + engineering report",
-    version="2.0.0"
+    description="AI-powered floor plan analysis -> 3D model + engineering report",
+    version="2.0.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-UPLOAD_PATH = os.path.join(BASE_DIR, "..", "sample_input", "input.png")
-os.makedirs(os.path.dirname(UPLOAD_PATH), exist_ok=True)
+app.mount("/runs", StaticFiles(directory=str(RUNS_DIR)), name="runs")
+
+# In-memory per-run status store for real progress polling
+RUN_STATUS: dict[str, dict] = {}
+
+
+def _decode_and_validate_image(raw_bytes: bytes) -> np.ndarray:
+    """Verify image integrity via cv2.imdecode and Pillow."""
+    if not raw_bytes:
+        raise HTTPException(400, "Uploaded file is empty.")
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            413,
+            f"File exceeds maximum allowed size of {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+        )
+
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8)
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        # Fallback check with Pillow to give a clear error or convert unsupported encodings
+        try:
+            with Image.open(io.BytesIO(raw_bytes)) as pil_img:
+                rgb = pil_img.convert("RGB")
+                img = cv2.cvtColor(np.array(rgb), cv2.COLOR_RGB2BGR)
+        except Exception:
+            raise HTTPException(400, "Invalid or corrupted image file.")
+
+    return img
+
+
+def _execute_run_background(
+    run_id: str,
+    image_path: str,
+    pixel_to_meter: float,
+    skip_text_filter: bool,
+    debug: bool,
+    auto_scale: bool,
+):
+    def _on_progress(step_idx: int, label: str, pct: int):
+        entry = RUN_STATUS.get(run_id)
+        if not entry:
+            return
+        entry["step_index"] = step_idx
+        entry["stage"] = label
+        entry["progress"] = pct
+        if step_idx not in entry["completed_steps"] and step_idx > 0:
+            entry["completed_steps"].append(step_idx - 1)
+
+    try:
+        result = run_analysis_pipeline(
+            image_path=image_path,
+            run_id=run_id,
+            pixel_to_meter=pixel_to_meter,
+            skip_text_filter=skip_text_filter,
+            debug=debug,
+            auto_scale=auto_scale,
+            progress_cb=_on_progress,
+        )
+        RUN_STATUS[run_id].update({
+            "status": "completed",
+            "progress": 100,
+            "stage": "Analysis Complete",
+            "completed_steps": list(range(9)),
+            "result": result,
+        })
+    except PipelineValidationError as ve:
+        RUN_STATUS[run_id].update({
+            "status": "failed",
+            "http_status": 422,
+            "error": str(ve),
+        })
+    except Exception as exc:
+        print(f"[ERROR] Run {run_id} failed:\n{traceback.format_exc()}")
+        RUN_STATUS[run_id].update({
+            "status": "failed",
+            "http_status": 500,
+            "error": f"Analysis failed: {exc}",
+        })
 
 
 @app.get("/")
@@ -47,7 +126,7 @@ def home():
     return {
         "message": "Autonomous Structural Intelligence System v2.0",
         "status": "running",
-        "endpoints": ["/upload", "/health", "/docs"]
+        "endpoints": ["/upload", "/status/{run_id}", "/runs/{run_id}/model.json", "/health", "/docs"],
     }
 
 
@@ -56,157 +135,80 @@ def health():
     return {"status": "ok", "version": "2.0.0"}
 
 
+@app.get("/status/{run_id}")
+def get_run_status(run_id: str):
+    entry = RUN_STATUS.get(run_id)
+    if not entry:
+        raise HTTPException(404, f"Run '{run_id}' not found.")
+    return entry
+
+
 @app.post("/upload")
-async def upload(file: UploadFile = File(...), skip_text_filter: bool = Query(False), debug: bool = Query(False)):
-    # Validate file type
-    if not file.filename.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".tiff")):
-        raise HTTPException(400, "Unsupported file type. Please upload PNG, JPG, or BMP.")
+async def upload(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    pixel_to_meter: float = Query(DEFAULT_PIXEL_TO_METER, gt=0.0001, le=1.0),
+    skip_text_filter: bool = Query(False),
+    debug: bool = Query(False),
+    auto_scale: bool = Query(False),
+    sync: bool = Query(False),
+):
+    filename = (file.filename or "").lower()
+    if not filename.endswith(ALLOWED_EXTENSIONS):
+        raise HTTPException(400, "Unsupported file type. Please upload PNG, JPG, BMP, or TIFF.")
 
-    try:
-        # Save uploaded file
-        with open(UPLOAD_PATH, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+    raw_bytes = await file.read()
+    img = _decode_and_validate_image(raw_bytes)
+    img, resize_scale = resize_image_if_needed(img, max_edge=MAX_IMAGE_EDGE)
+    effective_p2m = pixel_to_meter / resize_scale if resize_scale > 0 else pixel_to_meter
 
-        # ── Stage 1: Image parsing with optional TEXT FILTERING ──────────
-        if skip_text_filter:
-            # Fallback: parse with text filtering disabled (for diagnostic purposes)
-            img = cv2.imread(UPLOAD_PATH)
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            denoised = cv2.fastNlMeansDenoising(gray, h=10)
-            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-            enhanced = clahe.apply(denoised)
-            
-            adaptive = cv2.adaptiveThreshold(enhanced, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, blockSize=15, C=4)
-            _, otsu = cv2.threshold(enhanced, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-            combined = cv2.bitwise_or(adaptive, otsu)
-            
-            kernel_clean = np.ones((2, 2), np.uint8)
-            cleaned = cv2.morphologyEx(combined, cv2.MORPH_OPEN, kernel_clean, iterations=1)
-            kernel_dilate = np.ones((2, 2), np.uint8)
-            strengthened = cv2.dilate(cleaned, kernel_dilate, iterations=1)
-            
-            scale = max(img.shape[1], img.shape[0]) / 800.0
-            min_line_len = int(60 * scale)
-            max_gap = int(20 * scale)
-            threshold = int(80 * scale)
-            
-            lines = cv2.HoughLinesP(strengthened, rho=1, theta=np.pi/180, threshold=threshold, minLineLength=min_line_len, maxLineGap=max_gap)
-            text_mask = np.zeros(gray.shape, dtype=np.uint8)
-            text_regions = []
-        else:
-            img, lines, gray, text_mask, text_regions = parse_floor_plan(UPLOAD_PATH, debug=debug)
+    run_id = uuid.uuid4().hex
+    run_dir = RUNS_DIR / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    input_path = str(run_dir / "input.png")
+    cv2.imwrite(input_path, img)
 
-        # ── Stage 2: Wall detection ─────────────────────────────
-        walls = detect_walls(lines, image_gray=gray)
+    if sync:
+        try:
+            return run_analysis_pipeline(
+                image_path=input_path,
+                run_id=run_id,
+                pixel_to_meter=effective_p2m,
+                skip_text_filter=skip_text_filter,
+                debug=debug,
+                auto_scale=auto_scale,
+            )
+        except PipelineValidationError as ve:
+            raise HTTPException(422, str(ve))
+        except Exception as exc:
+            print(f"[ERROR] Sync run {run_id} failed:\n{traceback.format_exc()}")
+            raise HTTPException(500, f"Analysis failed: {exc}")
 
-        if not walls:
-            return {
-                "status": "warning",
-                "message": "No walls detected. Try a higher-contrast floor plan image.",
-                "summary": {"walls_detected": 0}
-            }
+    RUN_STATUS[run_id] = {
+        "run_id": run_id,
+        "status": "running",
+        "step_index": 0,
+        "stage": "Queued for analysis",
+        "progress": 2,
+        "completed_steps": [],
+        "result": None,
+        "error": None,
+    }
+    background_tasks.add_task(
+        _execute_run_background,
+        run_id,
+        input_path,
+        effective_p2m,
+        skip_text_filter,
+        debug,
+        auto_scale,
+    )
 
-        # ── Stage 3: Room detection ─────────────────────────────
-        wall_graph = build_wall_graph(walls)
-        rooms = detect_rooms(img)
-        
-        # Validate room detection
-        if not rooms:
-            # If no rooms detected, create dummy room for the entire image bounds
-            h, w = img.shape[:2]
-            rooms = [{
-                "label": "Space",
-                "x": 0,
-                "y": 0,
-                "width": w,
-                "height": h,
-                "area": w * h,
-                "area_sqm": round((w * h) * 0.025 * 0.025, 2),
-                "aspect_ratio": round((w / h) if h != 0 else 1.0, 2)
-            }]
-        
-        doors, windows = detect_doors_windows(img, walls=walls)
-        outer_walls, inner_walls = detect_outer_walls(walls)
-        load_bearing, partitions = detect_load_bearing(
-            walls,
-            wall_graph,
-            outer_walls
-        )
-
-        # Attach type back to main walls list
-        lb_ids = {id(w) for w in load_bearing}
-        for w in walls:
-            if id(w) in lb_ids:
-                w["type"] = "load_bearing"
-            else:
-                w["type"] = "partition"
-
-        # ── Stage 6: Warnings ───────────────────────────────────
-        warnings = structural_warnings(walls, rooms)
-        span_analysis = detect_large_spans(rooms)
-
-        # ── Stage 7: Materials & cost ───────────────────────────
-        recommendations = recommend_materials(load_bearing, partitions)
-        cost_estimation = estimate_cost(walls, recommendations)
-
-        # ── Stage 8: Report ─────────────────────────────────────
-        report = generate_report(
-            walls, rooms, load_bearing,
-            recommendations, cost_estimation, warnings
-        )
-
-
-        # ── Stage 9: 3D Model with TEXT ANNOTATIONS ─────────────
-        model = generate_3d(walls, rooms, doors, windows, warnings, text_regions=text_regions)
-        export_threejs(model)
-
-        # ── Stage 10: Intermediate artifact export ──────────────
-        artifact_dir = save_intermediate_artifacts(
-            base_dir=BASE_DIR,
-            original_image=img,
-            gray=gray,
-            lines_raw=lines,
-            walls=walls,
-            rooms=rooms,
-            doors=doors,
-            windows=windows,
-            wall_graph=wall_graph,
-            load_bearing=load_bearing,
-            partitions=partitions,
-            recommendations=recommendations,
-            cost_estimation=cost_estimation,
-            span_analysis=span_analysis,
-            warnings=warnings,
-            model=model,
-        )
-
-        return {
-            "status": "success",
-
-            "summary": {
-                "walls_detected": len(walls),
-                "rooms_detected": len(rooms),
-                "doors_detected": len(doors),
-                "windows_detected": len(windows),
-                "load_bearing_walls": len(load_bearing),
-                "partition_walls": len(partitions)
-            },
-
-            "structural_grade": report["structural_grade"],
-            "building_stats": model.get("stats", {}),
-            "material_recommendations": recommendations,
-            "cost_estimation": cost_estimation,
-            "structural_warnings": warnings,
-            "span_analysis": span_analysis,
-            "rooms": rooms,
-            "graph_nodes": len(wall_graph["nodes"]),
-            "graph_connections": len(wall_graph["graph"]),
-            "report": report,
-            "intermediate_output_dir": artifact_dir
-        }
-    
-
-    except Exception as e:
-        tb = traceback.format_exc()
-        print(f"[ERROR] {tb}")
-        raise HTTPException(500, f"Analysis failed: {str(e)}")
+    return JSONResponse(
+        status_code=202,
+        content={
+            "status": "queued",
+            "run_id": run_id,
+            "status_url": f"/status/{run_id}",
+        },
+    )
