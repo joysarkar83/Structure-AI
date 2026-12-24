@@ -135,7 +135,7 @@ fileInput.addEventListener("change", () => {
     uploadPrompt.style.display = "none";
     analyzeBtn.disabled = false;
     calibBtn.disabled = false;
-    document.getElementById("btn-text").textContent = `EXECUTE ANALYSIS: "${f.name}"`;
+    document.getElementById("btn-text").textContent = `ANALYZE "${f.name}"`;
 });
 
 const zone = document.getElementById("upload-zone");
@@ -183,7 +183,7 @@ async function analyze() {
     showErrorBanner(null);
     analyzeBtn.disabled = true;
     document.getElementById("spinner").style.display = "block";
-    document.getElementById("btn-text").textContent = "EXECUTING PIPELINE...";
+    document.getElementById("btn-text").textContent = "ANALYZING...";
     document.getElementById("results").style.display = "none";
     document.getElementById("progress-section").style.display = "block";
 
@@ -232,7 +232,7 @@ async function analyze() {
     } finally {
         analyzeBtn.disabled = false;
         document.getElementById("spinner").style.display = "none";
-        document.getElementById("btn-text").textContent = "RE-EXECUTE ANALYSIS";
+        document.getElementById("btn-text").textContent = "RE-ANALYZE";
         setTimeout(() => { document.getElementById("progress-section").style.display = "none"; }, 1200);
     }
 }
@@ -273,7 +273,7 @@ function renderResults(data) {
     setTimeout(() => window.scrollTo({ top: 280, behavior: "smooth" }), 100);
 }
 
-function renderGrade(grade, aiMeta, p2m) {
+function renderGrade(grade) {
     if (!grade) return;
     const letter = grade.grade;
     const cls = letter.includes("+") ? "grade-A" : `grade-${letter}`;
@@ -282,19 +282,16 @@ function renderGrade(grade, aiMeta, p2m) {
         "B": "Good Structure", "C": "Fair Structure",
         "D": "Needs Attention", "F": "Critical Issues"
     };
-    const segLabel = (aiMeta?.segmentation_source || "opencv_fallback").toUpperCase();
-    const vlmLabel = aiMeta?.vlm_used ? "GEMINI VLM: ON" : "GEMINI VLM: OFF";
-    const scaleLabel = p2m ? `SCALE: ${Number(p2m).toFixed(4)} m/px` : "";
     document.getElementById("grade-card").innerHTML = `
           <div class="grade-ring ${cls}">${letter}</div>
           <div class="grade-meta">
-            <div class="grade-eyebrow">Structural Safety Grade // SEG: ${segLabel} // ${vlmLabel} // ${scaleLabel}</div>
+            <div class="grade-eyebrow">Structural Grade</div>
             <div class="grade-title">${labels[letter] || "Structural Grade"}</div>
             <div class="grade-desc">${grade.interpretation || ""}</div>
           </div>
           <div class="grade-score-wrap">
             <div class="grade-score-num">${grade.score}</div>
-            <div class="grade-score-lbl">/ 100 Score</div>
+            <div class="grade-score-lbl">/ 100</div>
           </div>
         `;
 }
