@@ -10,10 +10,18 @@
   },
   "material_rates_inr": {
     "RCC": { "material": 2800, "labor": 1200, "unit": "sqm" },
+    "Precast Concrete": { "material": 2200, "labor": 800, "unit": "sqm" },
+    "Steel Frame": { "material": 3500, "labor": 1800, "unit": "sqm" },
+    "Mivan Aluminium Formwork": { "material": 2600, "labor": 950, "unit": "sqm" },
+    "Hollow Concrete Block": { "material": 1150, "labor": 450, "unit": "sqm" },
+    "CSEB (Earth Block)": { "material": 900, "labor": 420, "unit": "sqm" },
     "AAC Block": { "material": 750, "labor": 350, "unit": "sqm" },
     "Fly Ash Brick": { "material": 850, "labor": 400, "unit": "sqm" },
-    "Steel Frame": { "material": 3500, "labor": 1800, "unit": "sqm" },
-    "Precast Concrete": { "material": 2200, "labor": 800, "unit": "sqm" },
-    "Red Brick": { "material": 950, "labor": 450, "unit": "sqm" }
+    "Red Brick": { "material": 950, "labor": 450, "unit": "sqm" },
+    "CLC Block": { "material": 720, "labor": 340, "unit": "sqm" },
+    "Porotherm Clay Block": { "material": 1100, "labor": 400, "unit": "sqm" },
+    "Gypsum Drywall": { "material": 980, "labor": 380, "unit": "sqm" },
+    "Calcium Silicate Board": { "material": 1250, "labor": 420, "unit": "sqm" },
+    "Toughened Glass Partition": { "material": 2400, "labor": 650, "unit": "sqm" }
   }
 }

@@ -372,6 +372,32 @@ function renderRooms(rooms) {
 
 let calcMaterials = [];
 let calcExtras = [];
+const MATERIAL_DB = {
+    "RCC": 2800,
+    "Precast Concrete": 2200,
+    "Steel Frame": 3500,
+    "Mivan Aluminium Formwork": 2600,
+    "Hollow Concrete Block": 1150,
+    "CSEB (Earth Block)": 900,
+    "AAC Block": 750,
+    "Fly Ash Brick": 850,
+    "Red Brick": 950,
+    "CLC Block": 720,
+    "Porotherm Clay Block": 1100,
+    "Gypsum Drywall": 980,
+    "Calcium Silicate Board": 1250,
+    "Toughened Glass Partition": 2400,
+};
+
+fetch(`${API_BASE}/materials`)
+    .then(r => (r.ok ? r.json() : null))
+    .then(d => {
+        if (!d?.rates) return;
+        Object.entries(d.rates).forEach(([k, v]) => {
+            if (typeof v?.material === "number") MATERIAL_DB[k] = v.material;
+        });
+    })
+    .catch(() => {});
 
 function renderCost(cost) {
     const el = document.getElementById("cost-list");
@@ -411,6 +437,9 @@ function renderCost(cost) {
           <span>AREA (m&sup2;)</span>
         </div>
         <div class="calc-mat-list" id="calc-mat-list"></div>
+        <datalist id="materials-db-list">
+          ${Object.keys(MATERIAL_DB).map(n => `<option value="${escapeHtml(n)}"></option>`).join("")}
+        </datalist>
       </div>
 
       <div class="calc-section">
@@ -450,7 +479,7 @@ function renderMaterialRows() {
     if (!listEl) return;
     listEl.innerHTML = calcMaterials.map((m, idx) => `
       <div class="calc-row">
-        <input class="calc-input calc-name" type="text" value="${escapeHtml(m.name)}" placeholder="Material" oninput="updateMaterialRow(${idx}, 'name', this.value)" />
+        <input class="calc-input calc-name" type="text" list="materials-db-list" value="${escapeHtml(m.name)}" placeholder="Material" oninput="updateMaterialRow(${idx}, 'name', this.value)" />
         <input class="calc-input calc-rate" type="number" min="0" step="50" value="${m.rate}" placeholder="0" oninput="updateMaterialRow(${idx}, 'rate', this.value)" />
         <input class="calc-input calc-area" type="number" min="0" step="0.5" value="${m.area}" placeholder="0" oninput="updateMaterialRow(${idx}, 'area', this.value)" />
         <button type="button" class="calc-del-btn" onclick="removeMaterialRow(${idx})" title="Remove">&times;</button>
@@ -466,7 +495,16 @@ function addMaterialRow() {
 
 function updateMaterialRow(idx, field, val) {
     if (!calcMaterials[idx]) return;
-    calcMaterials[idx][field] = field === "name" ? val : Math.max(0, Number(val) || 0);
+    if (field === "name") {
+        calcMaterials[idx].name = val;
+        if (Object.prototype.hasOwnProperty.call(MATERIAL_DB, val)) {
+            calcMaterials[idx].rate = MATERIAL_DB[val];
+            const rateInput = document.querySelectorAll("#calc-mat-list .calc-rate")[idx];
+            if (rateInput) rateInput.value = MATERIAL_DB[val];
+        }
+    } else {
+        calcMaterials[idx][field] = Math.max(0, Number(val) || 0);
+    }
     recalcTotals();
 }
 

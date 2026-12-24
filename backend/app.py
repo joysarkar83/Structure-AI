@@ -14,12 +14,14 @@ from PIL import Image
 from config import (
     ALLOWED_EXTENSIONS,
     CORS_ORIGINS,
+    COST_TABLE,
     DEFAULT_PIXEL_TO_METER,
     MAX_IMAGE_EDGE,
     MAX_UPLOAD_BYTES,
     PROJECT_ROOT,
     RUNS_DIR,
 )
+from pipeline.recommender import MATERIAL_SPECS
 from pipeline.runner import (
     PipelineValidationError,
     resize_image_if_needed,
@@ -134,6 +136,11 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok", "version": "2.0.0"}
+
+
+@app.get("/materials")
+def get_materials_db():
+    return {"rates": COST_TABLE, "specs": MATERIAL_SPECS}
 
 
 @app.get("/status/{run_id}")
