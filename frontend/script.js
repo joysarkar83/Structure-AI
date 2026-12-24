@@ -370,25 +370,121 @@ function renderRooms(rooms) {
         `;
 }
 
+let calcMaterials = [];
+
 function renderCost(cost) {
     const el = document.getElementById("cost-list");
     if (!cost) { el.innerHTML = `<div class="empty">No cost data</div>`; return; }
+
     const b = cost.breakdown || {};
-    const rows = [
-        ["Material Cost", b.material_cost],
-        ["Labor Cost", b.labor_cost],
-        ["Contingency (12%)", b.contingency_12pct],
-        ["GST (18%)", b.gst_18pct],
-        ["Construction Total", cost.total_cost],
-        ["+ Finishing (~25%)", cost.total_with_finishing],
-    ];
-    el.innerHTML = rows.map((r, i) => `
-          <div class="cost-row ${i >= rows.length - 2 ? "total" : ""}">
-            <span class="cost-label">${r[0]}</span>
-            <span class="cost-val">&#8377;${fmt(r[1] || 0)}</span>
+    const grouped = new Map();
+    (cost.wall_costs || []).forEach(wc => {
+        const name = wc.material || "Material";
+        grouped.set(name, (grouped.get(name) || 0) + (Number(wc.material_cost) || 0));
+    });
+    calcMaterials = grouped.size
+        ? Array.from(grouped.entries()).map(([name, price]) => ({ name, price: Math.round(price) }))
+        : [{ name: "Materials", price: Math.round(b.material_cost || 0) }];
+
+    const defaultRateHr = 250;
+    const estHours = Math.max(1, Math.round((b.labor_cost || 0) / defaultRateHr));
+
+    el.innerHTML = `
+      <div class="calc-section">
+        <div class="calc-head">
+          <span class="calc-title">MATERIALS (&#8377;)</span>
+          <button type="button" class="calc-add-btn" onclick="addMaterialRow()">+ ADD MATERIAL</button>
+        </div>
+        <div class="calc-mat-list" id="calc-mat-list"></div>
+      </div>
+
+      <div class="calc-section">
+        <div class="calc-head">
+          <span class="calc-title">LABOUR CHARGE</span>
+        </div>
+        <div class="calc-grid-2">
+          <div class="calc-field">
+            <label for="calc-labor-rate">RATE (&#8377; / HR)</label>
+            <input id="calc-labor-rate" class="calc-input" type="number" min="0" step="10" value="${defaultRateHr}" oninput="recalcTotals()" />
           </div>
-        `).join("") +
-        `<div style="font-size:11px;color:var(--text-secondary);margin-top:10px">${cost.disclaimer || ""}</div>`;
+          <div class="calc-field">
+            <label for="calc-labor-hours">HOURS</label>
+            <input id="calc-labor-hours" class="calc-input" type="number" min="0" step="1" value="${estHours}" oninput="recalcTotals()" />
+          </div>
+        </div>
+      </div>
+
+      <div class="calc-section">
+        <div class="calc-head">
+          <span class="calc-title">EXTRA COST (&#8377;)</span>
+        </div>
+        <input id="calc-extra-cost" class="calc-input" style="width:100%" type="number" min="0" step="100" value="0" placeholder="0" oninput="recalcTotals()" />
+      </div>
+
+      <div id="calc-summary"></div>
+    `;
+
+    renderMaterialRows();
+    recalcTotals();
+}
+
+function renderMaterialRows() {
+    const listEl = document.getElementById("calc-mat-list");
+    if (!listEl) return;
+    listEl.innerHTML = calcMaterials.map((m, idx) => `
+      <div class="calc-row">
+        <input class="calc-input calc-name" type="text" value="${escapeHtml(m.name)}" placeholder="Material name" oninput="updateMaterialRow(${idx}, 'name', this.value)" />
+        <input class="calc-input calc-price" type="number" min="0" step="50" value="${m.price}" placeholder="0" oninput="updateMaterialRow(${idx}, 'price', this.value)" />
+        <button type="button" class="calc-del-btn" onclick="removeMaterialRow(${idx})" title="Remove">&times;</button>
+      </div>
+    `).join("");
+}
+
+function addMaterialRow() {
+    calcMaterials.push({ name: "", price: 0 });
+    renderMaterialRows();
+    recalcTotals();
+}
+
+function updateMaterialRow(idx, field, val) {
+    if (!calcMaterials[idx]) return;
+    calcMaterials[idx][field] = field === "price" ? Math.max(0, Number(val) || 0) : val;
+    recalcTotals();
+}
+
+function removeMaterialRow(idx) {
+    calcMaterials.splice(idx, 1);
+    renderMaterialRows();
+    recalcTotals();
+}
+
+function recalcTotals() {
+    const matTotal = calcMaterials.reduce((s, m) => s + (Number(m.price) || 0), 0);
+    const rate = Math.max(0, Number(document.getElementById("calc-labor-rate")?.value) || 0);
+    const hours = Math.max(0, Number(document.getElementById("calc-labor-hours")?.value) || 0);
+    const laborTotal = rate * hours;
+    const extra = Math.max(0, Number(document.getElementById("calc-extra-cost")?.value) || 0);
+    const subtotal = matTotal + laborTotal + extra;
+    const gst = subtotal * 0.18;
+    const grandTotal = subtotal + gst;
+
+    const sumEl = document.getElementById("calc-summary");
+    if (!sumEl) return;
+    sumEl.innerHTML = `
+      <div class="cost-row"><span class="cost-label">Materials</span><span class="cost-val">&#8377;${fmt(Math.round(matTotal))}</span></div>
+      <div class="cost-row"><span class="cost-label">Labour (${hours} hr &times; &#8377;${fmt(rate)})</span><span class="cost-val">&#8377;${fmt(Math.round(laborTotal))}</span></div>
+      <div class="cost-row"><span class="cost-label">Extra Cost</span><span class="cost-val">&#8377;${fmt(Math.round(extra))}</span></div>
+      <div class="cost-row"><span class="cost-label">GST (18%)</span><span class="cost-val">&#8377;${fmt(Math.round(gst))}</span></div>
+      <div class="cost-row total"><span class="cost-label">Total</span><span class="cost-val">&#8377;${fmt(Math.round(grandTotal))}</span></div>
+    `;
+}
+
+function escapeHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
 }
 
 function renderSpans(spans) {

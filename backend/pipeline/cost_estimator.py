@@ -54,26 +54,18 @@ def estimate_cost(walls, recommendations, pixel_to_meter=DEFAULT_PIXEL_TO_METER)
         })
 
     subtotal = total_material + total_labor
-    contingency = subtotal * (CONTINGENCY_FACTOR - 1)
-    gst = (subtotal + contingency) * GST_RATE
-    grand_total = subtotal + contingency + gst
-
-    # Approximate finishing costs
-    finishing_estimate = grand_total * 0.25
+    gst = subtotal * GST_RATE
+    grand_total = subtotal + gst
 
     return {
         "breakdown": {
             "material_cost": round(total_material),
             "labor_cost": round(total_labor),
             "subtotal": round(subtotal),
-            "contingency_12pct": round(contingency),
             "gst_18pct": round(gst),
-            "finishing_estimate": round(finishing_estimate)
         },
         "total_cost": round(grand_total),
-        "total_with_finishing": round(grand_total + finishing_estimate),
         "category_totals": {k: round(v) for k, v in category_totals.items()},
         "wall_costs": wall_costs,
         "currency": "INR",
-        "disclaimer": "Estimates are indicative. Actual costs depend on local rates, site conditions, and detailed drawings."
     }
