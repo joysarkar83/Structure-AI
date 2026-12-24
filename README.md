@@ -1,14 +1,4 @@
----
-title: Autonomous Structural AI
-emoji: 🏗️
-colorFrom: yellow
-colorTo: red
-sdk: docker
-app_port: 7860
-pinned: false
----
-
-# Structure AI (v2.0)
+# Structure AI
 
 Structure AI is an end-to-end floor-plan intelligence system that transforms a 2D architectural image into structural diagnostics, a 3D building model, and an engineering specification sheet.
 
@@ -130,7 +120,3 @@ pytest -v
 
 - This system is intended for **preliminary** structural analysis only.
 - Generated recommendations, grades, and INR cost estimates must be reviewed by a licensed structural engineer before real-world construction.
-
-## License
-
-ISC
