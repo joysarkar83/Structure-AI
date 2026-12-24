@@ -380,11 +380,18 @@ function renderCost(cost) {
     const grouped = new Map();
     (cost.wall_costs || []).forEach(wc => {
         const name = wc.material || "Material";
-        grouped.set(name, (grouped.get(name) || 0) + (Number(wc.material_cost) || 0));
+        const prev = grouped.get(name) || { cost: 0, area: 0 };
+        prev.cost += Number(wc.material_cost) || 0;
+        prev.area += Number(wc.area_sqm) || 0;
+        grouped.set(name, prev);
     });
     calcMaterials = grouped.size
-        ? Array.from(grouped.entries()).map(([name, price]) => ({ name, price: Math.round(price) }))
-        : [{ name: "Materials", price: Math.round(b.material_cost || 0) }];
+        ? Array.from(grouped.entries()).map(([name, v]) => ({
+            name,
+            rate: v.area > 0 ? Math.round(v.cost / v.area) : 0,
+            area: Number(v.area.toFixed(1)),
+        }))
+        : [{ name: "Materials", rate: Math.round(b.material_cost || 0), area: 1 }];
 
     const defaultRateHr = 250;
     const estHours = Math.max(1, Math.round((b.labor_cost || 0) / defaultRateHr));
@@ -392,8 +399,13 @@ function renderCost(cost) {
     el.innerHTML = `
       <div class="calc-section">
         <div class="calc-head">
-          <span class="calc-title">MATERIALS (&#8377;)</span>
+          <span class="calc-title">MATERIALS</span>
           <button type="button" class="calc-add-btn" onclick="addMaterialRow()">+ ADD MATERIAL</button>
+        </div>
+        <div class="calc-col-heads">
+          <span>NAME</span>
+          <span>COST / m&sup2;</span>
+          <span>AREA (m&sup2;)</span>
         </div>
         <div class="calc-mat-list" id="calc-mat-list"></div>
       </div>
@@ -433,22 +445,23 @@ function renderMaterialRows() {
     if (!listEl) return;
     listEl.innerHTML = calcMaterials.map((m, idx) => `
       <div class="calc-row">
-        <input class="calc-input calc-name" type="text" value="${escapeHtml(m.name)}" placeholder="Material name" oninput="updateMaterialRow(${idx}, 'name', this.value)" />
-        <input class="calc-input calc-price" type="number" min="0" step="50" value="${m.price}" placeholder="0" oninput="updateMaterialRow(${idx}, 'price', this.value)" />
+        <input class="calc-input calc-name" type="text" value="${escapeHtml(m.name)}" placeholder="Material" oninput="updateMaterialRow(${idx}, 'name', this.value)" />
+        <input class="calc-input calc-rate" type="number" min="0" step="50" value="${m.rate}" placeholder="0" oninput="updateMaterialRow(${idx}, 'rate', this.value)" />
+        <input class="calc-input calc-area" type="number" min="0" step="0.5" value="${m.area}" placeholder="0" oninput="updateMaterialRow(${idx}, 'area', this.value)" />
         <button type="button" class="calc-del-btn" onclick="removeMaterialRow(${idx})" title="Remove">&times;</button>
       </div>
     `).join("");
 }
 
 function addMaterialRow() {
-    calcMaterials.push({ name: "", price: 0 });
+    calcMaterials.push({ name: "", rate: 0, area: 0 });
     renderMaterialRows();
     recalcTotals();
 }
 
 function updateMaterialRow(idx, field, val) {
     if (!calcMaterials[idx]) return;
-    calcMaterials[idx][field] = field === "price" ? Math.max(0, Number(val) || 0) : val;
+    calcMaterials[idx][field] = field === "name" ? val : Math.max(0, Number(val) || 0);
     recalcTotals();
 }
 
@@ -459,7 +472,7 @@ function removeMaterialRow(idx) {
 }
 
 function recalcTotals() {
-    const matTotal = calcMaterials.reduce((s, m) => s + (Number(m.price) || 0), 0);
+    const matTotal = calcMaterials.reduce((s, m) => s + ((Number(m.rate) || 0) * (Number(m.area) || 0)), 0);
     const rate = Math.max(0, Number(document.getElementById("calc-labor-rate")?.value) || 0);
     const hours = Math.max(0, Number(document.getElementById("calc-labor-hours")?.value) || 0);
     const laborTotal = rate * hours;

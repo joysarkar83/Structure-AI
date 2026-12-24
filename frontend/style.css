@@ -1572,11 +1572,35 @@ tr:last-child td {
 
 .calc-name {
     flex: 1;
-    min-width: 110px;
+    min-width: 100px;
 }
 
-.calc-price {
-    width: 110px;
+.calc-rate,
+.calc-area {
+    width: 82px;
+    text-align: right;
+}
+
+.calc-col-heads {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 32px;
+    margin-bottom: 4px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+.calc-col-heads span:first-child {
+    flex: 1;
+    min-width: 100px;
+}
+
+.calc-col-heads span:nth-child(2),
+.calc-col-heads span:nth-child(3) {
+    width: 82px;
     text-align: right;
 }
 
