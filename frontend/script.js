@@ -371,6 +371,7 @@ function renderRooms(rooms) {
 }
 
 let calcMaterials = [];
+let calcExtras = [];
 
 function renderCost(cost) {
     const el = document.getElementById("cost-list");
@@ -392,6 +393,8 @@ function renderCost(cost) {
             area: Number(v.area.toFixed(1)),
         }))
         : [{ name: "Materials", rate: Math.round(b.material_cost || 0), area: 1 }];
+
+    calcExtras = [{ title: "Finishing / Misc", price: 0 }];
 
     const defaultRateHr = 250;
     const estHours = Math.max(1, Math.round((b.labor_cost || 0) / defaultRateHr));
@@ -428,15 +431,17 @@ function renderCost(cost) {
 
       <div class="calc-section">
         <div class="calc-head">
-          <span class="calc-title">EXTRA COST (&#8377;)</span>
+          <span class="calc-title">EXTRA COST</span>
+          <button type="button" class="calc-add-btn" onclick="addExtraRow()">+ ADD EXTRA</button>
         </div>
-        <input id="calc-extra-cost" class="calc-input" style="width:100%" type="number" min="0" step="100" value="0" placeholder="0" oninput="recalcTotals()" />
+        <div class="calc-mat-list" id="calc-extra-list"></div>
       </div>
 
       <div id="calc-summary"></div>
     `;
 
     renderMaterialRows();
+    renderExtraRows();
     recalcTotals();
 }
 
@@ -471,22 +476,56 @@ function removeMaterialRow(idx) {
     recalcTotals();
 }
 
-function recalcTotals() {
+function renderExtraRows() {
+    const listEl = document.getElementById("calc-extra-list");
+    if (!listEl) return;
+    listEl.innerHTML = calcExtras.map((ex, idx) => `
+      <div class="calc-row">
+        <input class="calc-input calc-name" type="text" value="${escapeHtml(ex.title)}" placeholder="Cost title" oninput="updateExtraRow(${idx}, 'title', this.value)" />
+        <input class="calc-input calc-rate" type="number" min="0" step="100" value="${ex.price}" placeholder="0" oninput="updateExtraRow(${idx}, 'price', this.value)" />
+        <button type="button" class="calc-del-btn" onclick="removeExtraRow(${idx})" title="Remove">&times;</button>
+      </div>
+    `).join("");
+}
+
+function addExtraRow() {
+    calcExtras.push({ title: "", price: 0 });
+    renderExtraRows();
+    recalcTotals();
+}
+
+function updateExtraRow(idx, field, val) {
+    if (!calcExtras[idx]) return;
+    calcExtras[idx][field] = field === "title" ? val : Math.max(0, Number(val) || 0);
+    recalcTotals();
+}
+
+function removeExtraRow(idx) {
+    calcExtras.splice(idx, 1);
+    renderExtraRows();
+    recalcTotals();
+}
+
+function getCalculatorSummary() {
     const matTotal = calcMaterials.reduce((s, m) => s + ((Number(m.rate) || 0) * (Number(m.area) || 0)), 0);
     const rate = Math.max(0, Number(document.getElementById("calc-labor-rate")?.value) || 0);
     const hours = Math.max(0, Number(document.getElementById("calc-labor-hours")?.value) || 0);
     const laborTotal = rate * hours;
-    const extra = Math.max(0, Number(document.getElementById("calc-extra-cost")?.value) || 0);
-    const subtotal = matTotal + laborTotal + extra;
+    const extraTotal = calcExtras.reduce((s, e) => s + (Number(e.price) || 0), 0);
+    const subtotal = matTotal + laborTotal + extraTotal;
     const gst = subtotal * 0.18;
     const grandTotal = subtotal + gst;
+    return { matTotal, rate, hours, laborTotal, extraTotal, gst, grandTotal };
+}
 
+function recalcTotals() {
+    const { matTotal, rate, hours, laborTotal, extraTotal, gst, grandTotal } = getCalculatorSummary();
     const sumEl = document.getElementById("calc-summary");
     if (!sumEl) return;
     sumEl.innerHTML = `
       <div class="cost-row"><span class="cost-label">Materials</span><span class="cost-val">&#8377;${fmt(Math.round(matTotal))}</span></div>
       <div class="cost-row"><span class="cost-label">Labour (${hours} hr &times; &#8377;${fmt(rate)})</span><span class="cost-val">&#8377;${fmt(Math.round(laborTotal))}</span></div>
-      <div class="cost-row"><span class="cost-label">Extra Cost</span><span class="cost-val">&#8377;${fmt(Math.round(extra))}</span></div>
+      <div class="cost-row"><span class="cost-label">Extra Cost</span><span class="cost-val">&#8377;${fmt(Math.round(extraTotal))}</span></div>
       <div class="cost-row"><span class="cost-label">GST (18%)</span><span class="cost-val">&#8377;${fmt(Math.round(gst))}</span></div>
       <div class="cost-row total"><span class="cost-label">Total</span><span class="cost-val">&#8377;${fmt(Math.round(grandTotal))}</span></div>
     `;
@@ -604,7 +643,7 @@ function build3DScene(data) {
     const W = container.offsetWidth || 800;
     const H = container.offsetHeight || 520;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     renderer3d = renderer;
     renderer.setSize(W, H);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -1129,4 +1168,155 @@ function downloadJSON() {
     a.href = URL.createObjectURL(blob); a.download = `structural-report-${Date.now()}.json`; a.click();
     showToast("Report downloaded.", "success");
 }
-function printReport() { window.print(); }
+function exportPDF() {
+    if (!analysisData) return showToast("No analysis data to export.", "error");
+    const jspdfLib = window.jspdf;
+    if (!jspdfLib?.jsPDF) return showToast("PDF library not loaded.", "error");
+
+    const doc = new jspdfLib.jsPDF({ unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 14;
+    const contentW = pageW - margin * 2;
+    let y = 16;
+
+    const ensureSpace = (need = 14) => {
+        if (y + need > pageH - 14) {
+            doc.addPage();
+            y = 16;
+        }
+    };
+    const sectionHeader = (title) => {
+        ensureSpace(16);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.setTextColor(28, 25, 23);
+        doc.text(title, margin, y);
+        y += 2;
+        doc.setDrawColor(28, 25, 23);
+        doc.setLineWidth(0.4);
+        doc.line(margin, y, pageW - margin, y);
+        y += 6;
+    };
+    const addWrapped = (text, size = 9.5, color = [87, 83, 78]) => {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(size);
+        doc.setTextColor(...color);
+        const lines = doc.splitTextToSize(String(text || ""), contentW);
+        ensureSpace(lines.length * 4.5 + 2);
+        doc.text(lines, margin, y);
+        y += lines.length * 4.5 + 1.5;
+    };
+
+    // Title
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.setTextColor(28, 25, 23);
+    doc.text("STRUCTURE.AI — STRUCTURAL REPORT", margin, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(87, 83, 78);
+    doc.text(`Generated: ${new Date().toLocaleString()}`, margin, y);
+    y += 9;
+
+    // 01 Overview & Grade
+    sectionHeader("01 // OVERVIEW");
+    const grade = analysisData.structural_grade || {};
+    const rooms = analysisData.rooms || [];
+    const summary = analysisData.summary || {};
+    const totalArea = rooms.reduce((s, r) => s + (r.area_sqm || 0), 0);
+    const avgRoom = rooms.length ? totalArea / rooms.length : 0;
+    const lbCount = summary.load_bearing_walls || 0;
+    const wallCount = summary.walls_detected || 1;
+    const lbPct = Math.round((lbCount / wallCount) * 100);
+
+    addWrapped(`Structural Grade: ${grade.grade || "-"} (${grade.score ?? "-"}/100) — ${grade.interpretation || ""}`, 10, [28, 25, 23]);
+    addWrapped(`Total Area: ${totalArea.toFixed(1)} m2  |  Avg Room: ${avgRoom.toFixed(1)} m2  |  Load-Bearing: ${lbPct}% (${lbCount}/${wallCount} walls)  |  Rooms: ${rooms.length}`);
+    y += 2;
+
+    // 02 3D Model Snapshot
+    if (renderer3d?.domElement) {
+        try {
+            const imgData = renderer3d.domElement.toDataURL("image/png");
+            const imgH = contentW * (renderer3d.domElement.height / (renderer3d.domElement.width || 1));
+            const drawH = Math.min(82, Math.max(45, imgH));
+            ensureSpace(drawH + 16);
+            sectionHeader("02 // 3D MODEL");
+            doc.addImage(imgData, "PNG", margin, y, contentW, drawH);
+            y += drawH + 6;
+        } catch (e) {
+            console.warn("3D snapshot skipped:", e);
+        }
+    }
+
+    // 03 Structural Warnings
+    sectionHeader("03 // STRUCTURAL WARNINGS");
+    const warnings = analysisData.structural_warnings || [];
+    if (!warnings.length) {
+        addWrapped("No structural warnings detected.");
+    } else {
+        warnings.forEach(w => {
+            addWrapped(`[${(w.severity || "low").toUpperCase()}] ${w.message}`, 9.5, [28, 25, 23]);
+            if (w.recommendation) addWrapped(`  Recommendation: ${w.recommendation}`, 8.5);
+        });
+    }
+    y += 2;
+
+    // 04 Rooms
+    sectionHeader("04 // ROOMS");
+    if (!rooms.length) {
+        addWrapped("No rooms detected.");
+    } else {
+        rooms.forEach((r, i) => {
+            const name = r.label || `Room ${i + 1}`;
+            const area = Number(r.area_sqm || 0).toFixed(1);
+            const ar = Number(r.aspect_ratio || 1).toFixed(2);
+            addWrapped(`${name} — Area: ${area} m2  |  Aspect Ratio: ${ar}`);
+        });
+    }
+    y += 2;
+
+    // 05 Cost Breakdown (from live calculator)
+    sectionHeader("05 // COST ESTIMATION");
+    calcMaterials.forEach(m => {
+        const sub = Math.round((Number(m.rate) || 0) * (Number(m.area) || 0));
+        addWrapped(`Material: ${m.name || "Unnamed"} — Rs. ${fmt(m.rate)}/m2 x ${m.area} m2 = Rs. ${fmt(sub)}`);
+    });
+    const cs = getCalculatorSummary();
+    addWrapped(`Labour: ${cs.hours} hr x Rs. ${fmt(cs.rate)}/hr = Rs. ${fmt(Math.round(cs.laborTotal))}`);
+    calcExtras.forEach(ex => {
+        if ((Number(ex.price) || 0) > 0 || ex.title) {
+            addWrapped(`Extra (${ex.title || "Extra"}): Rs. ${fmt(Math.round(ex.price || 0))}`);
+        }
+    });
+    addWrapped(`GST (18%): Rs. ${fmt(Math.round(cs.gst))}`);
+    addWrapped(`TOTAL ESTIMATED COST: Rs. ${fmt(Math.round(cs.grandTotal))}`, 10.5, [194, 65, 12]);
+    y += 2;
+
+    // 06 Span Analysis
+    sectionHeader("06 // SPAN ANALYSIS");
+    const spans = analysisData.span_analysis || [];
+    if (!spans.length) {
+        addWrapped("No span data.");
+    } else {
+        spans.slice(0, 12).forEach(s => {
+            addWrapped(`${s.room}: ${s.max_span_m} m (${(s.severity || "ok").toUpperCase()}${s.requires_beam ? " — beam recommended" : ""})`);
+        });
+    }
+    y += 2;
+
+    // 07 Recommended Materials
+    sectionHeader("07 // RECOMMENDED MATERIALS");
+    const recs = analysisData.material_recommendations || [];
+    if (!recs.length) {
+        addWrapped("No recommendations.");
+    } else {
+        recs.slice(0, 8).forEach(r => {
+            addWrapped(`${r.primary_material} (${(r.wall_type || "").replace("_", " ")}) — Score ${r.structural_score}/100: ${r.reason}`);
+        });
+    }
+
+    doc.save(`structural-report-${Date.now()}.pdf`);
+    showToast("PDF exported.", "success");
+}

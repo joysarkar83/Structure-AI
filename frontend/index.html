@@ -11,6 +11,7 @@
       rel="stylesheet"
     />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -230,11 +231,11 @@
           <div class="export-bar">
             <div class="export-meta">
               <h3>EXPORT REPORT</h3>
-              <p>Download JSON or print report.</p>
+              <p>Download JSON or PDF report.</p>
             </div>
             <div class="export-btns">
               <button class="btn-sm btn-solid" onclick="downloadJSON()">DOWNLOAD JSON</button>
-              <button class="btn-sm btn-ghost" onclick="printReport()">PRINT</button>
+              <button class="btn-sm btn-ghost" onclick="exportPDF()">EXPORT PDF</button>
             </div>
           </div>
 
